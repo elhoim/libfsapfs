@@ -43,6 +43,8 @@ int libfsapfs_container_open_file_io_handle(
 
 #endif /* !defined( LIBFSAPFS_HAVE_BFIO ) */
 
+#define LIBFSAPFS_FUZZER_MAXIMUM_NUMBER_OF_VOLUMES    16
+
 int LLVMFuzzerTestOneInput(
      const uint8_t *data,
      size_t size )
@@ -58,6 +60,7 @@ int LLVMFuzzerTestOneInput(
 	size_t utf16_string_size         = 0;
 	int number_of_snapshots          = 0;
 	int number_of_volumes            = 0;
+	int volume_index                 = 0;
 	int snapshot_index               = 0;
 	int result                       = 0;
 
@@ -96,17 +99,20 @@ int LLVMFuzzerTestOneInput(
 	{
 		goto on_error_libfsapfs_container;
 	}
-	if( number_of_volumes > 0 )
+	for( volume_index = 0;
+	     ( volume_index < number_of_volumes )
+	       && ( volume_index < LIBFSAPFS_FUZZER_MAXIMUM_NUMBER_OF_VOLUMES );
+	     volume_index++ )
 	{
 		result = libfsapfs_container_get_volume_by_index(
 		          container,
-		          0,
+		          volume_index,
 		          &volume,
 		          NULL );
 
 		if( result == -1 )
 		{
-			goto on_error_libfsapfs_container;
+			break;
 		}
 		if( result == 1 )
 		{

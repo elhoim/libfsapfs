@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <byte_stream.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -43,6 +44,25 @@ int libfsapfs_container_open_file_io_handle(
 
 #endif /* !defined( LIBFSAPFS_HAVE_BFIO ) */
 
+static uint64_t libfsapfs_fuzzer_state = 0;
+
+/* Advances the fuzzer state and returns the next 32-bit value
+ */
+static uint32_t libfsapfs_fuzzer_next_u32(
+                  void )
+{
+	uint64_t value = libfsapfs_fuzzer_state + 0x9e3779b97f4a7c15ULL;
+
+	value  = ( value ^ byte_stream_bit_rotate_right_64bit( value, 30 ) ) * 0xbf58476d1ce4e5b9ULL;
+	value  = ( value ^ byte_stream_bit_rotate_right_64bit( value, 27 ) ) * 0x94d049bb133111ebULL;
+	value  = value ^ byte_stream_bit_rotate_right_64bit( value, 31 );
+	libfsapfs_fuzzer_state = value;
+
+	return( (uint32_t) value );
+}
+
+#define LIBFSAPFS_FUZZER_MAXIMUM_NUMBER_OF_VOLUMES    16
+
 int LLVMFuzzerTestOneInput(
      const uint8_t *data,
      size_t size )
@@ -50,16 +70,18 @@ int LLVMFuzzerTestOneInput(
 	uint8_t utf8_string[ 64 ];
 	uint8_t volume_identifier[ 16 ];
 	uint16_t utf16_path[ 1 ]                 = { 0x002f };
+	uint16_t utf16_password[ 16 ];
+	uint16_t utf16_recovery_password[ 16 ];
 	uint16_t utf16_string[ 32 ];
-	uint16_t utf16_password[ 11 ]            = { 'f', 's', 'a', 'p', 'f', 's', '-', 'T', 'E', 'S', 'T' };
-	uint16_t utf16_recovery_password[ 20 ]   = { 'f', 's', 'a', 'p', 'f', 's', '-', 'r', 'e', 'c', 'o', 'v',
-	                                           'e', 'r', 'y', '-', 'T', 'E', 'S', 'T' };
 
 	libbfio_handle_t *file_io_handle             = NULL;
 	libfsapfs_container_t *container             = NULL;
 	libfsapfs_file_entry_t *file_entry           = NULL;
 	libfsapfs_volume_t *volume                   = NULL;
 	size64_t volume_size                         = 0;
+	size_t data_iterator                         = 0;
+	size_t password_data_offset                  = 0;
+	size_t password_size                         = 0;
 	size_t utf8_string_size                      = 0;
 	size_t utf16_string_size                     = 0;
 	uint64_t compatible_features_flags           = 0;
@@ -69,8 +91,27 @@ int LLVMFuzzerTestOneInput(
 	int is_locked                                = 0;
 	int number_of_snapshots                      = 0;
 	int number_of_volumes                        = 0;
+	int password_iterator                        = 0;
 	int result                                   = 0;
+	int volume_index                             = 0;
 
+	if( size == 0 )
+	{
+		return( 0 );
+	}
+	/* Derives a deterministic set of fuzzing parameters from the entire input
+	 * This keeps the full input available as APFS container data while making
+	 * the exercised code paths a function of the input
+	 */
+	libfsapfs_fuzzer_state = 0xcbf29ce484222325ULL;
+
+	for( data_iterator = 0;
+	     data_iterator < size;
+	     data_iterator++ )
+	{
+		libfsapfs_fuzzer_state ^= (uint64_t) data[ data_iterator ];
+		libfsapfs_fuzzer_state *= 0x100000001b3ULL;
+	}
 	if( libbfio_memory_range_initialize(
 	     &file_io_handle,
 	     NULL ) != 1 )
@@ -106,17 +147,20 @@ int LLVMFuzzerTestOneInput(
 	{
 		goto on_error_libfsapfs_container;
 	}
-	if( number_of_volumes > 0 )
+	for( volume_index = 0;
+	     ( volume_index < number_of_volumes )
+	       && ( volume_index < LIBFSAPFS_FUZZER_MAXIMUM_NUMBER_OF_VOLUMES );
+	     volume_index++ )
 	{
 		result = libfsapfs_container_get_volume_by_index(
 		          container,
-		          0,
+		          volume_index,
 		          &volume,
 		          NULL );
 
 		if( result == -1 )
 		{
-			goto on_error_libfsapfs_container;
+			break;
 		}
 		if( result == 1 )
 		{
@@ -190,37 +234,79 @@ int LLVMFuzzerTestOneInput(
 			}
 			if( is_locked == 1 )
 			{
-				if( libfsapfs_volume_set_utf8_password(
-				     volume,
-				     (uint8_t *) "fsapfs-TEST",
-				     11,
-				     NULL ) == -1 )
+				if( ( libfsapfs_fuzzer_next_u32() & 1 ) != 0 )
 				{
-					goto on_error_libfsapfs_volume;
+					password_size = 1 + ( libfsapfs_fuzzer_next_u32() % 16 );
+					password_data_offset = (size_t) ( libfsapfs_fuzzer_next_u32() % size );
+
+					if( password_data_offset + password_size > size )
+					{
+						password_size = size - password_data_offset;
+					}
+					if( libfsapfs_volume_set_utf8_password(
+					     volume,
+					     ( data + password_data_offset ),
+					     password_size,
+					     NULL ) == -1 )
+					{
+						goto on_error_libfsapfs_volume;
+					}
 				}
-				if( libfsapfs_volume_set_utf16_password(
-				     volume,
-				     utf16_password,
-				     11,
-				     NULL ) == -1 )
+				if( ( libfsapfs_fuzzer_next_u32() & 1 ) != 0 )
 				{
-					goto on_error_libfsapfs_volume;
+					password_size = 1 + ( libfsapfs_fuzzer_next_u32() % 16 );
+
+					for( password_iterator = 0;
+					     (size_t) password_iterator < password_size;
+					     password_iterator++ )
+					{
+						utf16_password[ password_iterator ] = (uint16_t) ( libfsapfs_fuzzer_next_u32() & 0xff );
+					}
+					if( libfsapfs_volume_set_utf16_password(
+					     volume,
+					     utf16_password,
+					     password_size,
+					     NULL ) == -1 )
+					{
+						goto on_error_libfsapfs_volume;
+					}
 				}
-				if( libfsapfs_volume_set_utf8_recovery_password(
-				     volume,
-				     (uint8_t *) "fsapfs-recovery-TEST",
-				     20,
-				     NULL ) == -1 )
+				if( ( libfsapfs_fuzzer_next_u32() & 1 ) != 0 )
 				{
-					goto on_error_libfsapfs_volume;
+					password_size = 1 + ( libfsapfs_fuzzer_next_u32() % 16 );
+					password_data_offset = (size_t) ( libfsapfs_fuzzer_next_u32() % size );
+
+					if( password_data_offset + password_size > size )
+					{
+						password_size = size - password_data_offset;
+					}
+					if( libfsapfs_volume_set_utf8_recovery_password(
+					     volume,
+					     ( data + password_data_offset ),
+					     password_size,
+					     NULL ) == -1 )
+					{
+						goto on_error_libfsapfs_volume;
+					}
 				}
-				if( libfsapfs_volume_set_utf16_recovery_password(
-				     volume,
-				     utf16_recovery_password,
-				     20,
-				     NULL ) == -1 )
+				if( ( libfsapfs_fuzzer_next_u32() & 1 ) != 0 )
 				{
-					goto on_error_libfsapfs_volume;
+					password_size = 1 + ( libfsapfs_fuzzer_next_u32() % 16 );
+
+					for( password_iterator = 0;
+					     (size_t) password_iterator < password_size;
+					     password_iterator++ )
+					{
+						utf16_recovery_password[ password_iterator ] = (uint16_t) ( libfsapfs_fuzzer_next_u32() & 0xff );
+					}
+					if( libfsapfs_volume_set_utf16_recovery_password(
+					     volume,
+					     utf16_recovery_password,
+					     password_size,
+					     NULL ) == -1 )
+					{
+						goto on_error_libfsapfs_volume;
+					}
 				}
 				if( libfsapfs_volume_unlock(
 				     volume,

@@ -21,6 +21,8 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <unistd.h>
 
 /* Note that some of the OSS-Fuzz engines use C++
  */
@@ -59,23 +61,78 @@ int libfsapfs_container_open_file_io_handle(
 
 #endif /* !defined( LIBFSAPFS_HAVE_BFIO ) */
 
+/* POSIX function that is not exposed in C++ mode
+ */
+int mkstemp( char *name );
+
 int LLVMFuzzerTestOneInput(
      const uint8_t *data,
      size_t size )
 {
 	uint8_t container_identifier[ 16 ];
+	char path_name[ 48 ] = "/tmp/libfsapfs_fuzzer_XXXXXX";
+	FILE *data_file                       = NULL;
+	FILE *notify_stream                   = NULL;
+	libbfio_handle_t *file_io_handle      = NULL;
+	libfsapfs_container_t *container      = NULL;
+	libfsapfs_container_t *path_container = NULL;
+	size64_t container_size               = 0;
+	int codepage                          = 0;
+	int fd                                = 0;
+	int is_locked                         = 0;
+	int number_of_volumes                 = 0;
+	uint32_t value_32bit                  = 0;
 
-	libbfio_handle_t *file_io_handle = NULL;
-	libfsapfs_container_t *container = NULL;
-	size64_t container_size          = 0;
-	int is_locked                    = 0;
-	int number_of_volumes            = 0;
+#if defined( LIBFSAPFS_HAVE_WIDE_CHARACTER_TYPE )
+	wchar_t path_wide_name[ 48 ];
+	size_t wide_name_length               = 0;
+#endif /* defined( LIBFSAPFS_HAVE_WIDE_CHARACTER_TYPE ) */
 
+	/* Test the library support functions
+	 */
+	libfsapfs_get_version();
+
+	value_32bit = (uint32_t) libfsapfs_get_access_flags_read();
+	(void) value_32bit;
+
+	libfsapfs_get_codepage(
+	 &codepage,
+	 NULL );
+
+	libfsapfs_set_codepage(
+	 1252,
+	 NULL );
+
+	/* Test the unsupported codepage error branch
+	 */
+	libfsapfs_set_codepage(
+	 1234,
+	 NULL );
+
+	libfsapfs_set_codepage(
+	 0,
+	 NULL );
+
+	libfsapfs_notify_set_verbose(
+	 0 );
+
+	notify_stream = fopen(
+	                "/dev/null",
+	                "a" );
+	if( notify_stream != NULL
+	 && libfsapfs_notify_set_stream(
+	      notify_stream,
+	      NULL ) != 1 )
+	{
+		libfsapfs_notify_set_stream(
+		 NULL,
+		 NULL );
+	}
 	if( libbfio_memory_range_initialize(
 	     &file_io_handle,
 	     NULL ) != 1 )
 	{
-		return( 0 );
+		goto on_error_libbfio;
 	}
 	if( libbfio_memory_range_set(
 	     file_io_handle,
@@ -103,6 +160,31 @@ int LLVMFuzzerTestOneInput(
 	{
 		goto on_error_libbfio;
 	}
+	/* Test the error branches of the container functions
+	 * before the container is opened
+	 */
+	libfsapfs_container_close(
+	 container,
+	 NULL );
+
+	libfsapfs_container_signal_abort(
+	 container,
+	 NULL );
+
+	libfsapfs_container_open(
+	 container,
+	 NULL,
+	 LIBFSAPFS_OPEN_READ,
+	 NULL );
+
+#if defined( LIBFSAPFS_HAVE_WIDE_CHARACTER_TYPE )
+	libfsapfs_container_open_wide(
+	 container,
+	 NULL,
+	 LIBFSAPFS_OPEN_READ,
+	 NULL );
+#endif /* defined( LIBFSAPFS_HAVE_WIDE_CHARACTER_TYPE ) */
+
 	if( libfsapfs_container_open_file_io_handle(
 	     container,
 	     file_io_handle,
@@ -141,9 +223,106 @@ int LLVMFuzzerTestOneInput(
 	{
 		goto on_error_libfsapfs;
 	}
+	libfsapfs_container_signal_abort(
+	 container,
+	 NULL );
 	libfsapfs_container_close(
 	 container,
 	 NULL );
+
+	/* Test the filename based functions by writing the input data
+	 * to a temporary file
+	 */
+	if( ( size >= 36 )
+	 && ( data[ 32 ] == (uint8_t) 'N' )
+	 && ( data[ 33 ] == (uint8_t) 'X' )
+	 && ( data[ 34 ] == (uint8_t) 'S' )
+	 && ( data[ 35 ] == (uint8_t) 'B' ) )
+	{
+		fd = mkstemp(
+		      path_name );
+
+		if( fd != -1 )
+		{
+			data_file = fopen(
+			              path_name,
+			              "wb" );
+
+			if( data_file != NULL )
+			{
+				fwrite(
+				 data,
+				 1,
+				 size,
+				 data_file );
+
+				fclose(
+				 data_file );
+
+				data_file = NULL;
+			}
+			close(
+			 fd );
+
+			libfsapfs_check_container_signature(
+			 path_name,
+			 NULL );
+
+			libfsapfs_check_volume_signature(
+			 path_name,
+			 NULL );
+
+#if defined( LIBFSAPFS_HAVE_WIDE_CHARACTER_TYPE )
+			while( ( wide_name_length < 47 )
+			   && ( path_name[ wide_name_length ] != 0 ) )
+			{
+				path_wide_name[ wide_name_length ] = (wchar_t) path_name[ wide_name_length ];
+
+				wide_name_length++;
+			}
+			path_wide_name[ wide_name_length ] = 0;
+
+			libfsapfs_check_container_signature_wide(
+			 path_wide_name,
+			 NULL );
+
+			libfsapfs_check_volume_signature_wide(
+			 path_wide_name,
+			 NULL );
+#endif /* defined( LIBFSAPFS_HAVE_WIDE_CHARACTER_TYPE ) */
+
+			if( libfsapfs_container_initialize(
+			     &path_container,
+			     NULL ) == 1 )
+			{
+				if( libfsapfs_container_open(
+				     path_container,
+				     path_name,
+				     LIBFSAPFS_OPEN_READ,
+				     NULL ) == 1 )
+				{
+					libfsapfs_container_get_size(
+					 path_container,
+					 &container_size,
+					 NULL );
+
+					libfsapfs_container_get_number_of_volumes(
+					 path_container,
+					 &number_of_volumes,
+					 NULL );
+
+					libfsapfs_container_close(
+					 path_container,
+					 NULL );
+				}
+				libfsapfs_container_free(
+				 &path_container,
+				 NULL );
+			}
+			unlink(
+			 path_name );
+		}
+	}
 
 on_error_libfsapfs:
 	libfsapfs_container_free(
@@ -155,6 +334,15 @@ on_error_libbfio:
 	 &file_io_handle,
 	 NULL );
 
+	if( notify_stream != NULL )
+	{
+		libfsapfs_notify_set_stream(
+		 NULL,
+		 NULL );
+
+		fclose(
+		 notify_stream );
+	}
 	return( 0 );
 }
 

@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <byte_stream.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -43,6 +44,26 @@ int libfsapfs_container_open_file_io_handle(
 
 #endif /* !defined( LIBFSAPFS_HAVE_BFIO ) */
 
+static uint64_t libfsapfs_fuzzer_state = 0;
+
+/* Advances the fuzzer state and returns the next 32-bit value
+ */
+static uint32_t libfsapfs_fuzzer_next_u32(
+                  void )
+{
+	uint64_t value = libfsapfs_fuzzer_state + 0x9e3779b97f4a7c15ULL;
+
+	value  = ( value ^ byte_stream_bit_rotate_right_64bit( value, 30 ) ) * 0xbf58476d1ce4e5b9ULL;
+	value  = ( value ^ byte_stream_bit_rotate_right_64bit( value, 27 ) ) * 0x94d049bb133111ebULL;
+	value  = value ^ byte_stream_bit_rotate_right_64bit( value, 31 );
+	libfsapfs_fuzzer_state = value;
+
+	return( (uint32_t) value );
+}
+
+#define LIBFSAPFS_FUZZER_MAXIMUM_NUMBER_OF_VOLUMES    16
+#define LIBFSAPFS_FUZZER_MAXIMUM_READ_ITERATIONS      128
+
 int LLVMFuzzerTestOneInput(
      const uint8_t *data,
      size_t size )
@@ -61,29 +82,55 @@ int LLVMFuzzerTestOneInput(
 	libfsapfs_file_entry_t *root_directory       = NULL;
 	libfsapfs_file_entry_t *sub_file_entry       = NULL;
 	libfsapfs_volume_t *volume                   = NULL;
-	ssize_t read_count                           = 0;
-	int64_t posix_time                           = 0;
-	size64_t extent_size                         = 0;
-	size64_t file_size                           = 0;
-	size_t utf8_string_size                      = 0;
-	size_t utf16_string_size                     = 0;
-	off64_t extent_offset                        = 0;
-	off64_t file_offset                          = 0;
-	uint64_t value_64bit                         = 0;
-	uint32_t value_32bit                         = 0;
-	uint32_t extent_flags                        = 0;
-	uint32_t major_device_number                 = 0;
-	uint32_t minor_device_number                 = 0;
-	uint16_t value_16bit                         = 0;
-	int number_of_extended_attributes            = 0;
-	int number_of_extents                        = 0;
-	int number_of_sub_file_entries               = 0;
-	int number_of_volumes                        = 0;
-	int extended_attribute_index                 = 0;
-	int extent_index                             = 0;
-	int read_iterator                            = 0;
-	int sub_file_entry_index                     = 0;
-	int result                                   = 0;
+	ssize_t read_count                = 0;
+	int64_t posix_time                = 0;
+	size64_t extent_size              = 0;
+	size64_t file_size                = 0;
+	size_t data_iterator              = 0;
+	size_t utf8_string_size           = 0;
+	size_t utf16_string_size          = 0;
+	off64_t extent_offset             = 0;
+	off64_t file_offset               = 0;
+	uint64_t value_64bit              = 0;
+	uint32_t value_32bit              = 0;
+	uint32_t extent_flags             = 0;
+	uint32_t major_device_number      = 0;
+	uint32_t minor_device_number      = 0;
+	uint32_t iteration_limit          = 0;
+	uint32_t read_whence              = 0;
+	uint16_t value_16bit              = 0;
+	int number_of_extended_attributes = 0;
+	int number_of_extents             = 0;
+	int number_of_sub_file_entries    = 0;
+	int number_of_volumes             = 0;
+	int volume_index                  = 0;
+	int extended_attribute_index      = 0;
+	int extent_index                  = 0;
+	int read_iterator                 = 0;
+	int reverse_read_pattern          = 0;
+	int sub_file_entry_index          = 0;
+	int result                        = 0;
+
+	if( size == 0 )
+	{
+		return( 0 );
+	}
+	/* Derives a deterministic set of fuzzing parameters from the entire input
+	 * This keeps the full input available as APFS container data while making
+	 * the exercised code paths a function of the input
+	 */
+	libfsapfs_fuzzer_state = 0xcbf29ce484222325ULL;
+
+	for( data_iterator = 0;
+	     data_iterator < size;
+	     data_iterator++ )
+	{
+		libfsapfs_fuzzer_state ^= (uint64_t) data[ data_iterator ];
+		libfsapfs_fuzzer_state *= 0x100000001b3ULL;
+	}
+	iteration_limit      = 1 + ( libfsapfs_fuzzer_next_u32() % ( LIBFSAPFS_FUZZER_MAXIMUM_READ_ITERATIONS - 1 ) );
+	read_whence          = libfsapfs_fuzzer_next_u32() % 3;
+	reverse_read_pattern = libfsapfs_fuzzer_next_u32() & 1;
 
 	if( libbfio_memory_range_initialize(
 	     &file_io_handle,
@@ -120,17 +167,20 @@ int LLVMFuzzerTestOneInput(
 	{
 		goto on_error_libfsapfs_container;
 	}
-	if( number_of_volumes > 0 )
+	for( volume_index = 0;
+	     ( volume_index < number_of_volumes )
+	       && ( volume_index < LIBFSAPFS_FUZZER_MAXIMUM_NUMBER_OF_VOLUMES );
+	     volume_index++ )
 	{
 		result = libfsapfs_container_get_volume_by_index(
 		          container,
-		          0,
+		          volume_index,
 		          &volume,
 		          NULL );
 
 		if( result == -1 )
 		{
-			goto on_error_libfsapfs_container;
+			break;
 		}
 		if( result == 1 )
 		{
@@ -495,44 +545,86 @@ int LLVMFuzzerTestOneInput(
 				}
 				if( file_size > 0 )
 				{
-					if( libfsapfs_file_entry_seek_offset(
-					     file_entry,
-					     0,
-					     0,
-					     NULL ) == -1 )
+					if( reverse_read_pattern != 0 )
 					{
-						goto on_error_libfsapfs_file_entry;
-					}
-					read_count = libfsapfs_file_entry_read_buffer(
-					           file_entry,
-					           buffer,
-					           497,
-					           NULL );
+						/* Reverse read pattern
+						 * Uses seek_offset and read_buffer to read from the end towards the start
+						 */
+						file_offset = (off64_t) file_size - ( (off64_t) file_size % 64 );
 
-					if( read_count == -1 )
-					{
-						goto on_error_libfsapfs_file_entry;
-					}
-					for( read_iterator = 0;
-					     read_iterator < 128;
-					     read_iterator++ )
-					{
-						if( file_offset >= file_size )
+						for( read_iterator = 0;
+						     ( read_iterator < (int) iteration_limit )
+						       && ( file_offset > 0 );
+						     read_iterator++ )
 						{
-							break;
-						}
-						read_count = libfsapfs_file_entry_read_buffer_at_offset(
-						           file_entry,
-						           buffer,
-						           497,
-						           file_offset,
-						           NULL );
+							if( libfsapfs_file_entry_seek_offset(
+							     file_entry,
+							     ( file_offset - 64 ) < 0 ? 0 : ( file_offset - 64 ),
+							     0,
+							     NULL ) == -1 )
+							{
+								break;
+							}
+							read_count = libfsapfs_file_entry_read_buffer(
+							           file_entry,
+							           buffer,
+							           64,
+							           NULL );
 
-						if( read_count == -1 )
-						{
-							goto on_error_libfsapfs_file_entry;
+							if( read_count == -1 )
+							{
+								break;
+							}
+							file_offset -= 64;
 						}
-						file_offset += 497;
+					}
+					else
+					{
+						/* Forward read pattern
+						 * Alternates read_buffer_at_offset and read_buffer with varying read sizes
+						 */
+						for( read_iterator = 0;
+						     ( read_iterator < (int) iteration_limit )
+						       && ( (off64_t) file_size > file_offset );
+						     read_iterator++ )
+						{
+							if( ( read_iterator % 2 ) == 0 )
+							{
+								read_count = libfsapfs_file_entry_read_buffer_at_offset(
+								           file_entry,
+								           buffer,
+								           ( ( read_iterator % 7 ) + 1 ) * 64,
+								           file_offset,
+								           NULL );
+
+								if( read_count == -1 )
+								{
+									break;
+								}
+								file_offset += 637;
+							}
+							else
+							{
+								if( libfsapfs_file_entry_seek_offset(
+								     file_entry,
+								     (off64_t) ( read_iterator % 5 ),
+								     (int) read_whence,
+								     NULL ) == -1 )
+								{
+									break;
+								}
+								read_count = libfsapfs_file_entry_read_buffer(
+								           file_entry,
+								           buffer,
+								           ( ( read_iterator % 7 ) + 1 ) * 64,
+								           NULL );
+
+								if( read_count == -1 )
+								{
+									break;
+								}
+							}
+						}
 					}
 				}
 				if( libfsapfs_file_entry_get_number_of_extents(
