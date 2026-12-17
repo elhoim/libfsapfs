@@ -432,8 +432,9 @@ int libfsapfs_snapshot_metadata_read_value_data(
 	if( libcnotify_verbose != 0 )
 	{
 		libcnotify_printf(
-		 "%s: name\t\t\t\t\t: %s\n",
+		 "%s: name\t\t\t\t\t: %.*s\n",
 		 function,
+		 (int) snapshot_metadata->name_size,
 		 snapshot_metadata->name );
 
 		libcnotify_printf(
@@ -479,7 +480,7 @@ int libfsapfs_snapshot_metadata_get_utf8_name_size(
 	}
 	if( libuna_utf8_string_size_from_utf8_stream(
 	     snapshot_metadata->name,
-	     256,
+	     (size_t) snapshot_metadata->name_size,
 	     utf8_string_size,
 	     error ) != 1 )
 	{
@@ -522,7 +523,7 @@ int libfsapfs_snapshot_metadata_get_utf8_name(
 	     utf8_string,
 	     utf8_string_size,
 	     snapshot_metadata->name,
-	     256,
+	     (size_t) snapshot_metadata->name_size,
 	     error ) != 1 )
 	{
 		libcerror_error_set(
@@ -561,7 +562,7 @@ int libfsapfs_snapshot_metadata_get_utf16_name_size(
 	}
 	if( libuna_utf16_string_size_from_utf8_stream(
 	     snapshot_metadata->name,
-	     256,
+	     (size_t) snapshot_metadata->name_size,
 	     utf16_string_size,
 	     error ) != 1 )
 	{
@@ -604,7 +605,7 @@ int libfsapfs_snapshot_metadata_get_utf16_name(
 	     utf16_string,
 	     utf16_string_size,
 	     snapshot_metadata->name,
-	     256,
+	     (size_t) snapshot_metadata->name_size,
 	     error ) != 1 )
 	{
 		libcerror_error_set(

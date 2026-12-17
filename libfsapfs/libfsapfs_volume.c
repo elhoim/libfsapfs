@@ -1993,6 +1993,18 @@ int libfsapfs_volume_set_utf8_password(
 
 		return( -1 );
 	}
+	if( ( utf8_string_length == 0 )
+	 || ( utf8_string_length > (size_t) ( MEMORY_MAXIMUM_ALLOCATION_SIZE - 1 ) ) )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_VALUE_OUT_OF_BOUNDS,
+		 "%s: invalid UTF-8 string length value out of bounds.",
+		 function );
+
+		return( -1 );
+	}
 #if defined( HAVE_LIBFSAPFS_MULTI_THREAD_SUPPORT )
 	if( libcthreads_read_write_lock_grab_for_write(
 	     internal_volume->read_write_lock,
@@ -2030,22 +2042,7 @@ int libfsapfs_volume_set_utf8_password(
 		internal_volume->user_password      = NULL;
 		internal_volume->user_password_size = 0;
 	}
-	internal_volume->user_password_size = narrow_string_length(
-	                                       (char *) utf8_string );
-
-	if( ( internal_volume->user_password_size == 0 )
-	 || ( internal_volume->user_password_size > (size_t) ( MEMORY_MAXIMUM_ALLOCATION_SIZE - 1 ) ) )
-	{
-		libcerror_error_set(
-		 error,
-		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-		 LIBCERROR_RUNTIME_ERROR_VALUE_OUT_OF_BOUNDS,
-		 "%s: invalid volume - user password size value out of bounds.",
-		 function );
-
-		goto on_error;
-	}
-	internal_volume->user_password_size += 1;
+	internal_volume->user_password_size = utf8_string_length + 1;
 
 	internal_volume->user_password = (uint8_t *) memory_allocate(
 	                                              sizeof( uint8_t ) * internal_volume->user_password_size );
@@ -2151,6 +2148,17 @@ int libfsapfs_volume_set_utf16_password(
 	}
 	internal_volume = (libfsapfs_internal_volume_t *) volume;
 
+	if( utf16_string == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid UTF-16 string.",
+		 function );
+
+		return( -1 );
+	}
 #if defined( HAVE_LIBFSAPFS_MULTI_THREAD_SUPPORT )
 	if( libcthreads_read_write_lock_grab_for_write(
 	     internal_volume->read_write_lock,
@@ -2203,8 +2211,8 @@ int libfsapfs_volume_set_utf16_password(
 
 		goto on_error;
 	}
-	if( ( internal_volume->user_password_size == 0 )
-	 || ( internal_volume->user_password_size > (size_t) ( MEMORY_MAXIMUM_ALLOCATION_SIZE - 1 ) ) )
+	if( ( internal_volume->user_password_size <= 1 )
+	 || ( internal_volume->user_password_size > (size_t) MEMORY_MAXIMUM_ALLOCATION_SIZE ) )
 	{
 		libcerror_error_set(
 		 error,
@@ -2215,8 +2223,6 @@ int libfsapfs_volume_set_utf16_password(
 
 		goto on_error;
 	}
-	internal_volume->user_password_size += 1;
-
 	internal_volume->user_password = (uint8_t *) memory_allocate(
 	                                              sizeof( uint8_t ) * internal_volume->user_password_size );
 
@@ -2334,6 +2340,18 @@ int libfsapfs_volume_set_utf8_recovery_password(
 
 		return( -1 );
 	}
+	if( ( utf8_string_length == 0 )
+	 || ( utf8_string_length > (size_t) ( MEMORY_MAXIMUM_ALLOCATION_SIZE - 1 ) ) )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_VALUE_OUT_OF_BOUNDS,
+		 "%s: invalid UTF-8 string length value out of bounds.",
+		 function );
+
+		return( -1 );
+	}
 #if defined( HAVE_LIBFSAPFS_MULTI_THREAD_SUPPORT )
 	if( libcthreads_read_write_lock_grab_for_write(
 	     internal_volume->read_write_lock,
@@ -2371,22 +2389,7 @@ int libfsapfs_volume_set_utf8_recovery_password(
 		internal_volume->recovery_password      = NULL;
 		internal_volume->recovery_password_size = 0;
 	}
-	internal_volume->recovery_password_size = narrow_string_length(
-	                                           (char *) utf8_string );
-
-	if( ( internal_volume->recovery_password_size == 0 )
-	 || ( internal_volume->recovery_password_size > (size_t) ( MEMORY_MAXIMUM_ALLOCATION_SIZE - 1 ) ) )
-	{
-		libcerror_error_set(
-		 error,
-		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-		 LIBCERROR_RUNTIME_ERROR_VALUE_OUT_OF_BOUNDS,
-		 "%s: invalid volume - user recovery password size value out of bounds.",
-		 function );
-
-		goto on_error;
-	}
-	internal_volume->recovery_password_size += 1;
+	internal_volume->recovery_password_size = utf8_string_length + 1;
 
 	internal_volume->recovery_password = (uint8_t *) memory_allocate(
 	                                                  sizeof( uint8_t ) * internal_volume->recovery_password_size );
@@ -2555,8 +2558,8 @@ int libfsapfs_volume_set_utf16_recovery_password(
 
 		goto on_error;
 	}
-	if( ( internal_volume->recovery_password_size == 0 )
-	 || ( internal_volume->recovery_password_size > (size_t) ( MEMORY_MAXIMUM_ALLOCATION_SIZE - 1 ) ) )
+	if( ( internal_volume->recovery_password_size <= 1 )
+	 || ( internal_volume->recovery_password_size > (size_t) MEMORY_MAXIMUM_ALLOCATION_SIZE ) )
 	{
 		libcerror_error_set(
 		 error,
@@ -2567,8 +2570,6 @@ int libfsapfs_volume_set_utf16_recovery_password(
 
 		goto on_error;
 	}
-	internal_volume->recovery_password_size += 1;
-
 	internal_volume->recovery_password = (uint8_t *) memory_allocate(
 	                                                  sizeof( uint8_t ) * internal_volume->recovery_password_size );
 

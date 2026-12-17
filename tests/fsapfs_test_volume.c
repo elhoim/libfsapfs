@@ -39,6 +39,7 @@
 #include "fsapfs_test_macros.h"
 #include "fsapfs_test_memory.h"
 
+#include "../libfsapfs/libfsapfs_io_handle.h"
 #include "../libfsapfs/libfsapfs_volume.h"
 
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER ) && SIZEOF_WCHAR_T != 2 && SIZEOF_WCHAR_T != 4
@@ -324,6 +325,301 @@ on_error:
 	return( 0 );
 }
 
+#if defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT )
+
+/* Tests the libfsapfs_volume_set_utf8_password, libfsapfs_volume_set_utf16_password,
+ * libfsapfs_volume_set_utf8_recovery_password and libfsapfs_volume_set_utf16_recovery_password functions
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_volume_set_password(
+     void )
+{
+	uint8_t embedded_nul_password[ 4 ];
+	uint8_t raw_password[ 4 ];
+	uint16_t utf16_password[ 4 ];
+
+	libbfio_handle_t *file_io_handle             = NULL;
+	libcerror_error_t *error                     = NULL;
+	libfsapfs_internal_volume_t *internal_volume = NULL;
+	libfsapfs_io_handle_t *io_handle             = NULL;
+	libfsapfs_volume_t *volume                   = NULL;
+	int result                                   = 0;
+
+	embedded_nul_password[ 0 ] = 'a';
+	embedded_nul_password[ 1 ] = 0x00;
+	embedded_nul_password[ 2 ] = 'b';
+	embedded_nul_password[ 3 ] = 'c';
+
+	raw_password[ 0 ] = 't';
+	raw_password[ 1 ] = 'e';
+	raw_password[ 2 ] = 's';
+	raw_password[ 3 ] = 't';
+
+	utf16_password[ 0 ] = 't';
+	utf16_password[ 1 ] = 'e';
+	utf16_password[ 2 ] = 's';
+	utf16_password[ 3 ] = 't';
+
+	/* Initialize test
+	 */
+	result = libfsapfs_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libbfio_memory_range_initialize(
+	          &file_io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_volume_initialize(
+	          &volume,
+	          io_handle,
+	          file_io_handle,
+	          NULL,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	internal_volume = (libfsapfs_internal_volume_t *) volume;
+
+	/* Test non-NUL-terminated and embedded-NUL UTF-8 passwords
+	 */
+	result = libfsapfs_volume_set_utf8_password(
+	          volume,
+	          raw_password,
+	          4,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_EQUAL_SIZE(
+	 "internal_volume->user_password_size",
+	 internal_volume->user_password_size,
+	 (size_t) 5 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_volume_set_utf8_password(
+	          volume,
+	          embedded_nul_password,
+	          4,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_EQUAL_SIZE(
+	 "internal_volume->user_password_size",
+	 internal_volume->user_password_size,
+	 (size_t) 5 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_volume_set_utf8_password(
+	          volume,
+	          raw_password,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test UTF-16 password sizing and NULL handling
+	 */
+	result = libfsapfs_volume_set_utf16_password(
+	          volume,
+	          utf16_password,
+	          4,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_EQUAL_SIZE(
+	 "internal_volume->user_password_size",
+	 internal_volume->user_password_size,
+	 (size_t) 5 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_volume_set_utf16_password(
+	          volume,
+	          NULL,
+	          4,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test UTF-8 and UTF-16 recovery password sizing
+	 */
+	result = libfsapfs_volume_set_utf8_recovery_password(
+	          volume,
+	          embedded_nul_password,
+	          4,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_EQUAL_SIZE(
+	 "internal_volume->recovery_password_size",
+	 internal_volume->recovery_password_size,
+	 (size_t) 5 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_volume_set_utf16_recovery_password(
+	          volume,
+	          utf16_password,
+	          4,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_EQUAL_SIZE(
+	 "internal_volume->recovery_password_size",
+	 internal_volume->recovery_password_size,
+	 (size_t) 5 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Clean up
+	 */
+	result = libfsapfs_volume_free(
+	          &volume,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( volume != NULL )
+	{
+		libfsapfs_volume_free(
+		 &volume,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libfsapfs_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -420,6 +716,14 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_volume_free",
 	 fsapfs_test_volume_free );
+
+#if defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT )
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_volume_set_password",
+	 fsapfs_test_volume_set_password );
+
+#endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 #if defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT )
 

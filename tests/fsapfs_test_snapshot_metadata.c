@@ -37,6 +37,18 @@
 
 #if defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT )
 
+/* Snapshot metadata value data with an 8-byte non-NUL-terminated name ("snap1234")
+ */
+uint8_t fsapfs_test_snapshot_metadata_value_data1[ 58 ] = {
+	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	0x08, 0x00,
+	0x73, 0x6e, 0x61, 0x70, 0x31, 0x32, 0x33, 0x34 };
+
 /* Tests the libfsapfs_snapshot_metadata_initialize function
  * Returns 1 if successful or 0 if not
  */
@@ -302,10 +314,10 @@ int fsapfs_test_snapshot_metadata_get_utf8_name_size(
 
 	/* Test regular cases
 	 */
-/* TODO implement
-	result = libfsapfs_snapshot_metadata_get_utf8_name_size(
+	result = libfsapfs_snapshot_metadata_read_value_data(
 	          snapshot_metadata,
-	          &utf8_string_size,
+	          fsapfs_test_snapshot_metadata_value_data1,
+	          58,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -316,7 +328,25 @@ int fsapfs_test_snapshot_metadata_get_utf8_name_size(
 	FSAPFS_TEST_ASSERT_IS_NULL(
 	 "error",
 	 error );
-*/
+
+	result = libfsapfs_snapshot_metadata_get_utf8_name_size(
+	          snapshot_metadata,
+	          &utf8_string_size,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_EQUAL_SIZE(
+	 "utf8_string_size",
+	 utf8_string_size,
+	 (size_t) 9 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
 
 	/* Test error cases
 	 */
@@ -423,7 +453,21 @@ int fsapfs_test_snapshot_metadata_get_utf8_name(
 
 	/* Test regular cases
 	 */
-/* TODO implement
+	result = libfsapfs_snapshot_metadata_read_value_data(
+	          snapshot_metadata,
+	          fsapfs_test_snapshot_metadata_value_data1,
+	          58,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
 	result = libfsapfs_snapshot_metadata_get_utf8_name(
 	          snapshot_metadata,
 	          utf8_string,
@@ -438,7 +482,6 @@ int fsapfs_test_snapshot_metadata_get_utf8_name(
 	FSAPFS_TEST_ASSERT_IS_NULL(
 	 "error",
 	 error );
-*/
 
 	/* Test error cases
 	 */
@@ -582,10 +625,10 @@ int fsapfs_test_snapshot_metadata_get_utf16_name_size(
 
 	/* Test regular cases
 	 */
-/* TODO implement
-	result = libfsapfs_snapshot_metadata_get_utf16_name_size(
+	result = libfsapfs_snapshot_metadata_read_value_data(
 	          snapshot_metadata,
-	          &utf16_string_size,
+	          fsapfs_test_snapshot_metadata_value_data1,
+	          58,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -596,7 +639,25 @@ int fsapfs_test_snapshot_metadata_get_utf16_name_size(
 	FSAPFS_TEST_ASSERT_IS_NULL(
 	 "error",
 	 error );
-*/
+
+	result = libfsapfs_snapshot_metadata_get_utf16_name_size(
+	          snapshot_metadata,
+	          &utf16_string_size,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_EQUAL_SIZE(
+	 "utf16_string_size",
+	 utf16_string_size,
+	 (size_t) 9 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
 
 	/* Test error cases
 	 */
@@ -703,7 +764,21 @@ int fsapfs_test_snapshot_metadata_get_utf16_name(
 
 	/* Test regular cases
 	 */
-/* TODO implement
+	result = libfsapfs_snapshot_metadata_read_value_data(
+	          snapshot_metadata,
+	          fsapfs_test_snapshot_metadata_value_data1,
+	          58,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
 	result = libfsapfs_snapshot_metadata_get_utf16_name(
 	          snapshot_metadata,
 	          utf16_string,
@@ -718,7 +793,6 @@ int fsapfs_test_snapshot_metadata_get_utf16_name(
 	FSAPFS_TEST_ASSERT_IS_NULL(
 	 "error",
 	 error );
-*/
 
 	/* Test error cases
 	 */

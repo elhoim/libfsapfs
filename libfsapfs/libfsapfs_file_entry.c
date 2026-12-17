@@ -5006,7 +5006,7 @@ int libfsapfs_internal_file_entry_get_data_size(
 			 "%s: unable to read compressed data header data.",
 			 function );
 
-			return( -1 );
+			goto on_error;
 		}
 		if( libfdata_stream_free(
 		     &data_stream,
@@ -5086,7 +5086,7 @@ int libfsapfs_internal_file_entry_get_data_size(
 			 "%s: unable to retrieve data stream size from inode.",
 			 function );
 
-			return( -1 );
+			goto on_error;
 		}
 	}
 	internal_file_entry->data_size = data_size;

@@ -43,26 +43,27 @@ int libfsapfs_container_open_file_io_handle(
 
 #endif /* !defined( LIBFSAPFS_HAVE_BFIO ) */
 
-#define LIBFSAPFS_FUZZER_MAXIMUM_NUMBER_OF_VOLUMES    16
+#define LIBFSAPFS_FUZZER_MAXIMUM_NUMBER_OF_VOLUMES	16
 
 int LLVMFuzzerTestOneInput(
      const uint8_t *data,
      size_t size )
 {
-	uint8_t utf8_string[ 64 ];
-	uint16_t utf16_string[ 32 ];
+	uint8_t utf8_string[ 256 ];
+	uint16_t utf16_string[ 256 ];
 
 	libbfio_handle_t *file_io_handle = NULL;
 	libfsapfs_container_t *container = NULL;
-	libfsapfs_volume_t *volume       = NULL;
 	libfsapfs_snapshot_t *snapshot   = NULL;
+	libfsapfs_volume_t *volume       = NULL;
 	size_t utf8_string_size          = 0;
 	size_t utf16_string_size         = 0;
+	int is_locked                    = 0;
 	int number_of_snapshots          = 0;
 	int number_of_volumes            = 0;
-	int volume_index                 = 0;
-	int snapshot_index               = 0;
 	int result                       = 0;
+	int snapshot_index               = 0;
+	int volume_index                 = 0;
 
 	if( libbfio_memory_range_initialize(
 	     &file_io_handle,
@@ -101,7 +102,7 @@ int LLVMFuzzerTestOneInput(
 	}
 	for( volume_index = 0;
 	     ( volume_index < number_of_volumes )
-	       && ( volume_index < LIBFSAPFS_FUZZER_MAXIMUM_NUMBER_OF_VOLUMES );
+	  && ( volume_index < LIBFSAPFS_FUZZER_MAXIMUM_NUMBER_OF_VOLUMES );
 	     volume_index++ )
 	{
 		result = libfsapfs_container_get_volume_by_index(
@@ -116,6 +117,22 @@ int LLVMFuzzerTestOneInput(
 		}
 		if( result == 1 )
 		{
+			is_locked = libfsapfs_volume_is_locked(
+			             volume,
+			             NULL );
+
+			if( is_locked == 1 )
+			{
+				libfsapfs_volume_set_utf8_password(
+				 volume,
+				 (uint8_t *) "apfs-TEST",
+				 9,
+				 NULL );
+
+				libfsapfs_volume_unlock(
+				 volume,
+				 NULL );
+			}
 			if( libfsapfs_volume_get_number_of_snapshots(
 			     volume,
 			     &number_of_snapshots,
@@ -125,7 +142,7 @@ int LLVMFuzzerTestOneInput(
 			}
 			for( snapshot_index = 0;
 			     ( snapshot_index < number_of_snapshots )
-			   && ( snapshot_index < 16 );
+			  && ( snapshot_index < 16 );
 			     snapshot_index++ )
 			{
 				result = libfsapfs_volume_get_snapshot_by_index(
@@ -134,58 +151,50 @@ int LLVMFuzzerTestOneInput(
 				          &snapshot,
 				          NULL );
 
-				if( result == -1 )
-				{
-					goto on_error_libfsapfs_snapshot;
-				}
 				if( result != 1 )
 				{
 					continue;
 				}
-				if( libfsapfs_snapshot_get_utf8_name_size(
-				     snapshot,
-				     &utf8_string_size,
-				     NULL ) == -1 )
+				if( ( libfsapfs_snapshot_get_utf8_name_size(
+				       snapshot,
+				       &utf8_string_size,
+				       NULL ) == 1 )
+				 && ( utf8_string_size > 0 ) )
 				{
-					goto on_error_libfsapfs_snapshot;
+					libfsapfs_snapshot_get_utf8_name(
+					 snapshot,
+					 utf8_string,
+					 sizeof( utf8_string ),
+					 NULL );
 				}
-				if( utf8_string_size > 0 )
+				if( ( libfsapfs_snapshot_get_utf16_name_size(
+				       snapshot,
+				       &utf16_string_size,
+				       NULL ) == 1 )
+				 && ( utf16_string_size > 0 ) )
 				{
-					if( libfsapfs_snapshot_get_utf8_name(
-					     snapshot,
-					     utf8_string,
-					     64,
-					     NULL ) == -1 )
-					{
-						goto on_error_libfsapfs_snapshot;
-					}
-				}
-				if( libfsapfs_snapshot_get_utf16_name_size(
-				     snapshot,
-				     &utf16_string_size,
-				     NULL ) == -1 )
-				{
-					goto on_error_libfsapfs_snapshot;
-				}
-				if( utf16_string_size > 0 )
-				{
-					if( libfsapfs_snapshot_get_utf16_name(
-					     snapshot,
-					     utf16_string,
-					     32,
-					     NULL ) == -1 )
-					{
-						goto on_error_libfsapfs_snapshot;
-					}
+					libfsapfs_snapshot_get_utf16_name(
+					 snapshot,
+					 utf16_string,
+					 sizeof( utf16_string ) / sizeof( uint16_t ),
+					 NULL );
 				}
 				libfsapfs_snapshot_free(
 				 &snapshot,
 				 NULL );
 			}
-on_error_libfsapfs_snapshot:
-			libfsapfs_snapshot_free(
-			 &snapshot,
-			 NULL );
+			/* Test out-of-bounds snapshot index error branch
+			 */
+			if( libfsapfs_volume_get_snapshot_by_index(
+			     volume,
+			     number_of_snapshots,
+			     &snapshot,
+			     NULL ) == 1 )
+			{
+				libfsapfs_snapshot_free(
+				 &snapshot,
+				 NULL );
+			}
 		}
 on_error_libfsapfs_volume:
 		libfsapfs_volume_free(
