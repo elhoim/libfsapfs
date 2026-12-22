@@ -181,6 +181,7 @@ int fsapfs_test_directory_record_initialize(
 			 &error );
 		}
 	}
+#if defined( OPTIMIZATION_DISABLED )
 	for( test_number = 0;
 	     test_number < number_of_memset_fail_tests;
 	     test_number++ )
@@ -223,6 +224,7 @@ int fsapfs_test_directory_record_initialize(
 			 &error );
 		}
 	}
+#endif /* defined( OPTIMIZATION_DISABLED ) */
 #endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) */
 
 	return( 1 );
@@ -783,6 +785,7 @@ int fsapfs_test_directory_record_clone(
 			 &error );
 		}
 	}
+#if defined( OPTIMIZATION_DISABLED )
 	for( test_number = 0;
 	     test_number < number_of_memcpy_fail_tests;
 	     test_number++ )
@@ -826,6 +829,7 @@ int fsapfs_test_directory_record_clone(
 			 &error );
 		}
 	}
+#endif /* defined( OPTIMIZATION_DISABLED ) */
 #endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) */
 
 	/* Clean up

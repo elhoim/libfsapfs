@@ -198,6 +198,20 @@ int libfsapfs_key_bag_value_read_data(
 	{
 		key_bag_value->extended_size = 0;
 	}
+	else if( ( data[ 1 ] & 0x7f ) == 0 )
+	{
+		/* The DER indefinite length (0x80) is not supported
+		 * valid DER encodes 128 as 0x81 0x80.
+		 */
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+		 LIBCERROR_RUNTIME_ERROR_UNSUPPORTED_VALUE,
+		 "%s: unsupported extended size.",
+		 function );
+
+		return( -1 );
+	}
 	else
 	{
 		key_bag_value->extended_size = data[ 1 ] & 0x7f;

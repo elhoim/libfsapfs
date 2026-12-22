@@ -305,7 +305,7 @@ int libfsapfs_key_encrypted_key_read_data(
 		if( libfsapfs_key_bag_value_read_data(
 		     packed_value,
 		     &( data[ data_offset ] ),
-		     data_size - data_offset,
+		     object_value_data_end - data_offset,
 		     error ) != 1 )
 		{
 			libcerror_error_set(

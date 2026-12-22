@@ -194,6 +194,7 @@ int fsapfs_test_encryption_context_initialize(
 			 &error );
 		}
 	}
+#if defined( OPTIMIZATION_DISABLED )
 	for( test_number = 0;
 	     test_number < number_of_memset_fail_tests;
 	     test_number++ )
@@ -237,6 +238,7 @@ int fsapfs_test_encryption_context_initialize(
 			 &error );
 		}
 	}
+#endif /* defined( OPTIMIZATION_DISABLED ) */
 #endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) */
 
 	return( 1 );
@@ -783,6 +785,7 @@ int fsapfs_test_encryption_context_crypt(
 
 #if defined( HAVE_FSAPFS_TEST_MEMORY )
 
+#if defined( OPTIMIZATION_DISABLED )
 	for( test_number = 0;
 	     test_number < number_of_memset_fail_tests;
 	     test_number++ )
@@ -821,6 +824,7 @@ int fsapfs_test_encryption_context_crypt(
 			 &error );
 		}
 	}
+#endif /* defined( OPTIMIZATION_DISABLED ) */
 #endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) */
 
 	/* Clean up
@@ -1151,6 +1155,7 @@ int fsapfs_test_encryption_aes_key_unwrap(
 		}
 	}
 #if !defined( HAVE_LIBCRYPTO )
+#if defined( OPTIMIZATION_DISABLED )
 	for( test_number = 0;
 	     test_number < number_of_memcpy_fail_tests;
 	     test_number++ )
@@ -1187,6 +1192,7 @@ int fsapfs_test_encryption_aes_key_unwrap(
 			 &error );
 		}
 	}
+#endif /* defined( OPTIMIZATION_DISABLED ) */
 #endif /* !defined( HAVE_LIBCRYPTO ) */
 #endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) */
 

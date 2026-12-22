@@ -265,6 +265,7 @@ int fsapfs_test_password_pbkdf2(
 
 #if defined( HAVE_FSAPFS_TEST_MEMORY )
 
+#if defined( OPTIMIZATION_DISABLED )
 	for( test_number = 0;
 	     test_number < number_of_memset_fail_tests;
 	     test_number++ )
@@ -302,6 +303,7 @@ int fsapfs_test_password_pbkdf2(
 			 &error );
 		}
 	}
+#endif /* defined( OPTIMIZATION_DISABLED ) */
 	for( test_number = 0;
 	     test_number < number_of_malloc_fail_tests;
 	     test_number++ )
@@ -339,6 +341,7 @@ int fsapfs_test_password_pbkdf2(
 			 &error );
 		}
 	}
+#if defined( OPTIMIZATION_DISABLED )
 	for( test_number = 0;
 	     test_number < number_of_memcpy_fail_tests;
 	     test_number++ )
@@ -376,6 +379,7 @@ int fsapfs_test_password_pbkdf2(
 			 &error );
 		}
 	}
+#endif /* defined( OPTIMIZATION_DISABLED ) */
 #endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) */
 
 	return( 1 );

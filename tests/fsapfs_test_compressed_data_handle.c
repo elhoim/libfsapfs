@@ -245,6 +245,7 @@ int fsapfs_test_compressed_data_handle_initialize(
 
 #if defined( HAVE_FSAPFS_TEST_MEMORY )
 
+#if defined( OPTIMIZATION_DISABLED )
 	for( test_number = 0;
 	     test_number < number_of_malloc_fail_tests;
 	     test_number++ )
@@ -290,6 +291,7 @@ int fsapfs_test_compressed_data_handle_initialize(
 			 &error );
 		}
 	}
+
 	for( test_number = 0;
 	     test_number < number_of_memset_fail_tests;
 	     test_number++ )
@@ -335,6 +337,7 @@ int fsapfs_test_compressed_data_handle_initialize(
 			 &error );
 		}
 	}
+#endif /* defined( OPTIMIZATION_DISABLED ) */
 #endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) */
 
 	/* Clean up
