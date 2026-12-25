@@ -45,6 +45,23 @@ uint8_t fsapfs_test_directory_record_value_data1[ 18 ] = {
 	0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x43, 0xe3, 0x85, 0x4a, 0x54, 0x55, 0x52, 0x15,
 	0x04, 0x00 };
 
+/* Key data without a name hash, with a name in composed form
+ */
+uint8_t fsapfs_test_directory_record_key_data2[ 16 ] = {
+	0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x90, 0x06, 0x00, 0x63, 0x61, 0x66, 0xc3, 0xa9, 0x00 };
+
+/* Key data without a name hash, with a name in decomposed form
+ */
+uint8_t fsapfs_test_directory_record_key_data3[ 17 ] = {
+	0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x90, 0x07, 0x00, 0x63, 0x61, 0x66, 0x65, 0xcc, 0x81,
+	0x00 };
+
+/* Key data with a name hash of 0x2868e1, with a name in composed form
+ */
+uint8_t fsapfs_test_directory_record_key_data4[ 18 ] = {
+	0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x90, 0x06, 0x84, 0xa3, 0xa1, 0x63, 0x61, 0x66, 0xc3,
+	0xa9, 0x00 };
+
 #if defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT )
 
 /* Tests the libfsapfs_directory_record_initialize function
@@ -1404,6 +1421,373 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libfsapfs_directory_record_compare_name_with_utf8_string and
+ * libfsapfs_directory_record_compare_name_with_utf16_string functions
+ * with names in different normalization forms
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_directory_record_compare_name_normalization_forms(
+     void )
+{
+	uint8_t utf8_composed[ 5 ]                     = { 'c', 'a', 'f', 0xc3, 0xa9 };
+	uint8_t utf8_decomposed[ 6 ]                   = { 'c', 'a', 'f', 'e', 0xcc, 0x81 };
+	uint16_t utf16_composed[ 4 ]                   = { 'c', 'a', 'f', 0x00e9 };
+	uint16_t utf16_decomposed[ 5 ]                 = { 'c', 'a', 'f', 'e', 0x0301 };
+
+	libcerror_error_t *error                       = NULL;
+	libfsapfs_directory_record_t *directory_record = NULL;
+	int result                                     = 0;
+
+	/* Test a key without a name hash and a composed name
+	 */
+	result = libfsapfs_directory_record_initialize(
+	          &directory_record,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_directory_record_read_key_data(
+	          directory_record,
+	          fsapfs_test_directory_record_key_data2,
+	          16,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_directory_record_compare_name_with_utf8_string(
+	          directory_record,
+	          utf8_composed,
+	          5,
+	          0x2868e1UL,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_EQUAL );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_directory_record_compare_name_with_utf8_string(
+	          directory_record,
+	          utf8_decomposed,
+	          6,
+	          0x2868e1UL,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_LESS );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_directory_record_compare_name_with_utf16_string(
+	          directory_record,
+	          utf16_composed,
+	          4,
+	          0x2868e1UL,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_EQUAL );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_directory_record_compare_name_with_utf16_string(
+	          directory_record,
+	          utf16_decomposed,
+	          5,
+	          0x2868e1UL,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_LESS );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_directory_record_free(
+	          &directory_record,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test a key without a name hash and a decomposed name
+	 */
+	result = libfsapfs_directory_record_initialize(
+	          &directory_record,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_directory_record_read_key_data(
+	          directory_record,
+	          fsapfs_test_directory_record_key_data3,
+	          17,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_directory_record_compare_name_with_utf8_string(
+	          directory_record,
+	          utf8_composed,
+	          5,
+	          0x2868e1UL,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_GREATER );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_directory_record_compare_name_with_utf8_string(
+	          directory_record,
+	          utf8_decomposed,
+	          6,
+	          0x2868e1UL,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_EQUAL );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_directory_record_compare_name_with_utf16_string(
+	          directory_record,
+	          utf16_composed,
+	          4,
+	          0x2868e1UL,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_GREATER );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_directory_record_compare_name_with_utf16_string(
+	          directory_record,
+	          utf16_decomposed,
+	          5,
+	          0x2868e1UL,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_EQUAL );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_directory_record_free(
+	          &directory_record,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test a key with a name hash and a composed name
+	 */
+	result = libfsapfs_directory_record_initialize(
+	          &directory_record,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_directory_record_read_key_data(
+	          directory_record,
+	          fsapfs_test_directory_record_key_data4,
+	          18,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_directory_record_compare_name_with_utf8_string(
+	          directory_record,
+	          utf8_composed,
+	          5,
+	          0x2868e1UL,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_EQUAL );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_directory_record_compare_name_with_utf8_string(
+	          directory_record,
+	          utf8_decomposed,
+	          6,
+	          0x2868e1UL,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_EQUAL );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_directory_record_compare_name_with_utf16_string(
+	          directory_record,
+	          utf16_composed,
+	          4,
+	          0x2868e1UL,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_EQUAL );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_directory_record_compare_name_with_utf16_string(
+	          directory_record,
+	          utf16_decomposed,
+	          5,
+	          0x2868e1UL,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_EQUAL );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_directory_record_free(
+	          &directory_record,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( directory_record != NULL )
+	{
+		libfsapfs_directory_record_free(
+		 &directory_record,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -1446,6 +1830,10 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_directory_record_getters",
 	 fsapfs_test_directory_record_getters );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_directory_record_compare_name_normalization_forms",
+	 fsapfs_test_directory_record_compare_name_normalization_forms );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 

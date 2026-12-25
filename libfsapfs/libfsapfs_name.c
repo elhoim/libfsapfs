@@ -7199,6 +7199,7 @@ int libfsapfs_name_compare_with_utf8_string(
      const libuna_utf8_character_t *utf8_string,
      size_t utf8_string_length,
      uint8_t use_case_folding,
+     uint8_t use_decomposition,
      libcerror_error_t **error )
 {
 	libfsapfs_name_decomposition_mapping_t name_single_nfd_mapping = { 1, { 0 } };
@@ -7281,7 +7282,7 @@ int libfsapfs_name_compare_with_utf8_string(
 	{
 		utf8_string_length -= 1;
 	}
-	/* The name and the string can use different normalization forms,
+	/* If decomposition is used the name and the string can have different normalization forms,
 	 * hence compare the individual characters of their decomposed forms
 	 */
 	while( ( ( name_index < name_size )
@@ -7312,10 +7313,19 @@ int libfsapfs_name_compare_with_utf8_string(
 				libfsapfs_name_get_case_folding_mapping(
 				 name_unicode_character );
 			}
-			libfsapfs_name_get_decomposition_mapping(
-			 name_unicode_character,
-			 name_nfd_mapping,
-			 name_single_nfd_mapping );
+			if( use_decomposition != 0 )
+			{
+				libfsapfs_name_get_decomposition_mapping(
+				 name_unicode_character,
+				 name_nfd_mapping,
+				 name_single_nfd_mapping );
+			}
+			else
+			{
+				name_single_nfd_mapping.characters[ 0 ] = name_unicode_character;
+
+				name_nfd_mapping = &name_single_nfd_mapping;
+			}
 
 			name_nfd_character_index      = 0;
 			name_number_of_nfd_characters = name_nfd_mapping->number_of_characters;
@@ -7343,10 +7353,19 @@ int libfsapfs_name_compare_with_utf8_string(
 				libfsapfs_name_get_case_folding_mapping(
 				 utf8_unicode_character );
 			}
-			libfsapfs_name_get_decomposition_mapping(
-			 utf8_unicode_character,
-			 utf8_nfd_mapping,
-			 utf8_single_nfd_mapping );
+			if( use_decomposition != 0 )
+			{
+				libfsapfs_name_get_decomposition_mapping(
+				 utf8_unicode_character,
+				 utf8_nfd_mapping,
+				 utf8_single_nfd_mapping );
+			}
+			else
+			{
+				utf8_single_nfd_mapping.characters[ 0 ] = utf8_unicode_character;
+
+				utf8_nfd_mapping = &utf8_single_nfd_mapping;
+			}
 
 			utf8_nfd_character_index      = 0;
 			utf8_number_of_nfd_characters = utf8_nfd_mapping->number_of_characters;
@@ -7385,6 +7404,7 @@ int libfsapfs_name_compare_with_utf16_string(
      const libuna_utf16_character_t *utf16_string,
      size_t utf16_string_length,
      uint8_t use_case_folding,
+     uint8_t use_decomposition,
      libcerror_error_t **error )
 {
 	libfsapfs_name_decomposition_mapping_t name_single_nfd_mapping  = { 1, { 0 } };
@@ -7467,7 +7487,7 @@ int libfsapfs_name_compare_with_utf16_string(
 	{
 		utf16_string_length -= 1;
 	}
-	/* The name and the string can use different normalization forms,
+	/* If decomposition is used the name and the string can have different normalization forms,
 	 * hence compare the individual characters of their decomposed forms
 	 */
 	while( ( ( name_index < name_size )
@@ -7498,10 +7518,19 @@ int libfsapfs_name_compare_with_utf16_string(
 				libfsapfs_name_get_case_folding_mapping(
 				 name_unicode_character );
 			}
-			libfsapfs_name_get_decomposition_mapping(
-			 name_unicode_character,
-			 name_nfd_mapping,
-			 name_single_nfd_mapping );
+			if( use_decomposition != 0 )
+			{
+				libfsapfs_name_get_decomposition_mapping(
+				 name_unicode_character,
+				 name_nfd_mapping,
+				 name_single_nfd_mapping );
+			}
+			else
+			{
+				name_single_nfd_mapping.characters[ 0 ] = name_unicode_character;
+
+				name_nfd_mapping = &name_single_nfd_mapping;
+			}
 
 			name_nfd_character_index      = 0;
 			name_number_of_nfd_characters = name_nfd_mapping->number_of_characters;
@@ -7529,10 +7558,19 @@ int libfsapfs_name_compare_with_utf16_string(
 				libfsapfs_name_get_case_folding_mapping(
 				 utf16_unicode_character );
 			}
-			libfsapfs_name_get_decomposition_mapping(
-			 utf16_unicode_character,
-			 utf16_nfd_mapping,
-			 utf16_single_nfd_mapping );
+			if( use_decomposition != 0 )
+			{
+				libfsapfs_name_get_decomposition_mapping(
+				 utf16_unicode_character,
+				 utf16_nfd_mapping,
+				 utf16_single_nfd_mapping );
+			}
+			else
+			{
+				utf16_single_nfd_mapping.characters[ 0 ] = utf16_unicode_character;
+
+				utf16_nfd_mapping = &utf16_single_nfd_mapping;
+			}
 
 			utf16_nfd_character_index      = 0;
 			utf16_number_of_nfd_characters = utf16_nfd_mapping->number_of_characters;

@@ -446,6 +446,7 @@ int libfsapfs_name_compare_with_utf8_string(
      const libuna_utf8_character_t *utf8_string,
      size_t utf8_string_length,
      uint8_t use_case_folding,
+     uint8_t use_decomposition,
      libcerror_error_t **error );
 
 int libfsapfs_name_compare_with_utf16_string(
@@ -454,6 +455,7 @@ int libfsapfs_name_compare_with_utf16_string(
      const libuna_utf16_character_t *utf16_string,
      size_t utf16_string_length,
      uint8_t use_case_folding,
+     uint8_t use_decomposition,
      libcerror_error_t **error );
 
 #if defined( __cplusplus )

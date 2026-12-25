@@ -365,6 +365,8 @@ int libfsapfs_directory_record_read_key_data(
 		name_size = name_hash & 0x000003ffUL;
 		name_hash = ( name_hash & 0xfffffc00UL ) >> 10;
 
+		directory_record->has_name_hash = 1;
+
 		data_offset = sizeof( fsapfs_file_system_btree_key_directory_record_with_hash_t );
 	}
 #if defined( HAVE_DEBUG_OUTPUT )
@@ -945,12 +947,15 @@ int libfsapfs_directory_record_compare_name_with_utf8_string(
 	}
 	if( directory_record->name != NULL )
 	{
+		/* Without a name hash names in different normalization forms are different names
+		 */
 		result = libfsapfs_name_compare_with_utf8_string(
 		          directory_record->name,
 		          directory_record->name_size,
 		          utf8_string,
 		          utf8_string_length,
 		          use_case_folding,
+		          directory_record->has_name_hash,
 		          error );
 
 		if( result == -1 )
@@ -1089,12 +1094,15 @@ int libfsapfs_directory_record_compare_name_with_utf16_string(
 	}
 	if( directory_record->name != NULL )
 	{
+		/* Without a name hash names in different normalization forms are different names
+		 */
 		result = libfsapfs_name_compare_with_utf16_string(
 		          directory_record->name,
 		          directory_record->name_size,
 		          utf16_string,
 		          utf16_string_length,
 		          use_case_folding,
+		          directory_record->has_name_hash,
 		          error );
 
 		if( result == -1 )

@@ -142,6 +142,7 @@ int fsapfs_test_name_compare_with_utf8_string(
 	          utf8_string_equal,
 	          5,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -159,6 +160,7 @@ int fsapfs_test_name_compare_with_utf8_string(
 	          utf8_string_equal,
 	          6,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -176,6 +178,7 @@ int fsapfs_test_name_compare_with_utf8_string(
 	          utf8_string_greater,
 	          7,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -193,6 +196,7 @@ int fsapfs_test_name_compare_with_utf8_string(
 	          utf8_string_more,
 	          4,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -210,6 +214,7 @@ int fsapfs_test_name_compare_with_utf8_string(
 	          utf8_string_less,
 	          4,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -227,6 +232,7 @@ int fsapfs_test_name_compare_with_utf8_string(
 	          utf8_string_less,
 	          4,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -246,6 +252,7 @@ int fsapfs_test_name_compare_with_utf8_string(
 	          utf8_string_composed,
 	          5,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -263,6 +270,7 @@ int fsapfs_test_name_compare_with_utf8_string(
 	          utf8_string_decomposed,
 	          6,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -280,6 +288,7 @@ int fsapfs_test_name_compare_with_utf8_string(
 	          utf8_string_composed,
 	          5,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -297,12 +306,87 @@ int fsapfs_test_name_compare_with_utf8_string(
 	          utf8_string_decomposed,
 	          4,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
 	 "result",
 	 result,
 	 LIBUNA_COMPARE_LESS );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test names in different normalization forms without decomposition
+	 */
+	result = libfsapfs_name_compare_with_utf8_string(
+	          utf8_name_composed,
+	          5,
+	          utf8_string_composed,
+	          5,
+	          0,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_EQUAL );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_name_compare_with_utf8_string(
+	          utf8_name_decomposed,
+	          6,
+	          utf8_string_decomposed,
+	          6,
+	          0,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_EQUAL );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_name_compare_with_utf8_string(
+	          utf8_name_composed,
+	          5,
+	          utf8_string_decomposed,
+	          6,
+	          0,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_LESS );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_name_compare_with_utf8_string(
+	          utf8_name_decomposed,
+	          6,
+	          utf8_string_composed,
+	          5,
+	          0,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_GREATER );
 
 	FSAPFS_TEST_ASSERT_IS_NULL(
 	 "error",
@@ -316,6 +400,7 @@ int fsapfs_test_name_compare_with_utf8_string(
 	          utf8_string_equal,
 	          5,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -336,6 +421,7 @@ int fsapfs_test_name_compare_with_utf8_string(
 	          utf8_string_equal,
 	          5,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -356,6 +442,7 @@ int fsapfs_test_name_compare_with_utf8_string(
 	          NULL,
 	          5,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -376,6 +463,7 @@ int fsapfs_test_name_compare_with_utf8_string(
 	          utf8_string_equal,
 	          (size_t) SSIZE_MAX + 1,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -426,6 +514,7 @@ int fsapfs_test_name_compare_with_utf16_string(
 	          utf16_string_equal,
 	          5,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -443,6 +532,7 @@ int fsapfs_test_name_compare_with_utf16_string(
 	          utf16_string_equal,
 	          6,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -460,6 +550,7 @@ int fsapfs_test_name_compare_with_utf16_string(
 	          utf16_string_greater,
 	          7,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -477,6 +568,7 @@ int fsapfs_test_name_compare_with_utf16_string(
 	          utf16_string_more,
 	          4,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -494,6 +586,7 @@ int fsapfs_test_name_compare_with_utf16_string(
 	          utf16_string_less,
 	          4,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -511,6 +604,7 @@ int fsapfs_test_name_compare_with_utf16_string(
 	          utf16_string_less,
 	          4,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -530,6 +624,7 @@ int fsapfs_test_name_compare_with_utf16_string(
 	          utf16_string_composed,
 	          4,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -547,6 +642,7 @@ int fsapfs_test_name_compare_with_utf16_string(
 	          utf16_string_decomposed,
 	          5,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -564,6 +660,7 @@ int fsapfs_test_name_compare_with_utf16_string(
 	          utf16_string_composed,
 	          4,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -581,12 +678,87 @@ int fsapfs_test_name_compare_with_utf16_string(
 	          utf16_string_decomposed,
 	          4,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
 	 "result",
 	 result,
 	 LIBUNA_COMPARE_LESS );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test names in different normalization forms without decomposition
+	 */
+	result = libfsapfs_name_compare_with_utf16_string(
+	          utf8_name_composed,
+	          5,
+	          utf16_string_composed,
+	          4,
+	          0,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_EQUAL );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_name_compare_with_utf16_string(
+	          utf8_name_decomposed,
+	          6,
+	          utf16_string_decomposed,
+	          5,
+	          0,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_EQUAL );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_name_compare_with_utf16_string(
+	          utf8_name_composed,
+	          5,
+	          utf16_string_decomposed,
+	          5,
+	          0,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_LESS );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_name_compare_with_utf16_string(
+	          utf8_name_decomposed,
+	          6,
+	          utf16_string_composed,
+	          4,
+	          0,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_GREATER );
 
 	FSAPFS_TEST_ASSERT_IS_NULL(
 	 "error",
@@ -600,6 +772,7 @@ int fsapfs_test_name_compare_with_utf16_string(
 	          utf16_string_equal,
 	          5,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -620,6 +793,7 @@ int fsapfs_test_name_compare_with_utf16_string(
 	          utf16_string_equal,
 	          5,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -640,6 +814,7 @@ int fsapfs_test_name_compare_with_utf16_string(
 	          NULL,
 	          5,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -660,6 +835,7 @@ int fsapfs_test_name_compare_with_utf16_string(
 	          utf16_string_equal,
 	          (size_t) SSIZE_MAX + 1,
 	          0,
+	          1,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
