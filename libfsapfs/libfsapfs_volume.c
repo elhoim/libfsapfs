@@ -711,7 +711,6 @@ int libfsapfs_internal_volume_open_read(
 		     &( internal_volume->snapshot_metadata_tree ),
 		     internal_volume->io_handle,
 		     internal_volume->container_data_block_vector,
-		     internal_volume->object_map_btree,
 		     internal_volume->superblock->snapshot_metadata_tree_block_number,
 		     error ) != 1 )
 		{

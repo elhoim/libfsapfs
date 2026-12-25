@@ -35,8 +35,6 @@
 #include "libfsapfs_libcnotify.h"
 #include "libfsapfs_libfcache.h"
 #include "libfsapfs_libfdata.h"
-#include "libfsapfs_object_map_btree.h"
-#include "libfsapfs_object_map_descriptor.h"
 #include "libfsapfs_snapshot_metadata.h"
 #include "libfsapfs_snapshot_metadata_tree.h"
 
@@ -51,7 +49,6 @@ int libfsapfs_snapshot_metadata_tree_initialize(
      libfsapfs_snapshot_metadata_tree_t **snapshot_metadata_tree,
      libfsapfs_io_handle_t *io_handle,
      libfdata_vector_t *data_block_vector,
-     libfsapfs_object_map_btree_t *object_map_btree,
      uint64_t root_node_block_number,
      libcerror_error_t **error )
 {
@@ -142,7 +139,6 @@ int libfsapfs_snapshot_metadata_tree_initialize(
 	}
 	( *snapshot_metadata_tree )->io_handle              = io_handle;
 	( *snapshot_metadata_tree )->data_block_vector      = data_block_vector;
-	( *snapshot_metadata_tree )->object_map_btree       = object_map_btree;
 	( *snapshot_metadata_tree )->root_node_block_number = root_node_block_number;
 
 	return( 1 );
@@ -218,32 +214,17 @@ int libfsapfs_snapshot_metadata_tree_free(
 }
 
 /* Retrieves the sub node block number from a B-tree entry
- * Returns 1 if successful, 0 if not found or -1 on error
+ * The snapshot metadata tree is a physical B-tree, hence the entry contains
+ * the block number of the sub node instead of a virtual object identifier
+ * Returns 1 if successful or -1 on error
  */
 int libfsapfs_snapshot_metadata_tree_get_sub_node_block_number_from_entry(
-     libfsapfs_snapshot_metadata_tree_t *snapshot_metadata_tree,
-     libbfio_handle_t *file_io_handle,
      libfsapfs_btree_entry_t *entry,
-     uint64_t transaction_identifier,
      uint64_t *sub_node_block_number,
      libcerror_error_t **error )
 {
-	libfsapfs_object_map_descriptor_t *object_map_descriptor = NULL;
-	static char *function                                    = "libfsapfs_snapshot_metadata_tree_get_sub_node_block_number_from_entry";
-	uint64_t sub_node_object_identifier                      = 0;
-	int result                                               = 0;
+	static char *function = "libfsapfs_snapshot_metadata_tree_get_sub_node_block_number_from_entry";
 
-	if( snapshot_metadata_tree == NULL )
-	{
-		libcerror_error_set(
-		 error,
-		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
-		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
-		 "%s: invalid snapshot metadata tree.",
-		 function );
-
-		return( -1 );
-	}
 	if( entry == NULL )
 	{
 		libcerror_error_set(
@@ -290,87 +271,18 @@ int libfsapfs_snapshot_metadata_tree_get_sub_node_block_number_from_entry(
 	}
 	byte_stream_copy_to_uint64_little_endian(
 	 entry->value_data,
-	 sub_node_object_identifier );
+	 *sub_node_block_number );
 
 #if defined( HAVE_DEBUG_OUTPUT )
 	if( libcnotify_verbose != 0 )
 	{
 		libcnotify_printf(
-		 "%s: sub node object identifier: %" PRIu64 " (transaction: %" PRIu64 ")\n",
+		 "%s: sub node block number: %" PRIu64 "\n",
 		 function,
-		 sub_node_object_identifier,
-		 transaction_identifier );
+		 *sub_node_block_number );
 	}
 #endif
-	result = libfsapfs_object_map_btree_get_descriptor_by_object_identifier(
-	          snapshot_metadata_tree->object_map_btree,
-	          file_io_handle,
-	          sub_node_object_identifier,
-	          transaction_identifier,
-	          &object_map_descriptor,
-	          error );
-
-	if( result == -1 )
-	{
-		libcerror_error_set(
-		 error,
-		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-		 "%s: unable to retrieve object map descriptor for sub node object identifier: %" PRIu64 " (transaction: %" PRIu64 ").",
-		 function,
-		 sub_node_object_identifier,
-		 transaction_identifier );
-
-		goto on_error;
-	}
-	else if( result != 0 )
-	{
-		if( object_map_descriptor == NULL )
-		{
-			libcerror_error_set(
-			 error,
-			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-			 LIBCERROR_RUNTIME_ERROR_VALUE_MISSING,
-			 "%s: invalid object map descriptor.",
-			 function );
-
-			goto on_error;
-		}
-#if defined( HAVE_DEBUG_OUTPUT )
-		if( libcnotify_verbose != 0 )
-		{
-			libcnotify_printf(
-			 "%s: sub node block number: %" PRIu64 "\n",
-			 function,
-			 object_map_descriptor->physical_address );
-		}
-#endif
-		*sub_node_block_number = object_map_descriptor->physical_address;
-
-		if( libfsapfs_object_map_descriptor_free(
-		     &object_map_descriptor,
-		     error ) != 1 )
-		{
-			libcerror_error_set(
-			 error,
-			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-			 LIBCERROR_RUNTIME_ERROR_FINALIZE_FAILED,
-			 "%s: unable to free object map descriptor.",
-			 function );
-
-			goto on_error;
-		}
-	}
-	return( result );
-
-on_error:
-	if( object_map_descriptor != NULL )
-	{
-		libfsapfs_object_map_descriptor_free(
-		 &object_map_descriptor,
-		 NULL );
-	}
-	return( -1 );
+	return( 1 );
 }
 
 /* Retrieves the snapshot metadata tree root node
@@ -1914,10 +1826,7 @@ int libfsapfs_snapshot_metadata_tree_get_snapshots_from_branch_node(
 			break;
 		}
 		if( libfsapfs_snapshot_metadata_tree_get_sub_node_block_number_from_entry(
-		     snapshot_metadata_tree,
-		     file_io_handle,
 		     entry,
-		     transaction_identifier,
 		     &sub_node_block_number,
 		     error ) != 1 )
 		{
