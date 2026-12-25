@@ -726,7 +726,6 @@ int libfsapfs_internal_volume_open_read(
 		if( libfsapfs_snapshot_metadata_tree_get_snapshots(
 		     internal_volume->snapshot_metadata_tree,
 		     internal_volume->file_io_handle,
-		     internal_volume->superblock->transaction_identifier,
 		     internal_volume->snapshots,
 		     error ) == -1 )
 		{

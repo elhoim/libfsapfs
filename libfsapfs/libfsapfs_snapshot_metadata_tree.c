@@ -1656,7 +1656,6 @@ int libfsapfs_snapshot_metadata_tree_get_snapshots_from_branch_node(
      libfsapfs_snapshot_metadata_tree_t *snapshot_metadata_tree,
      libbfio_handle_t *file_io_handle,
      libfsapfs_btree_node_t *node,
-     uint64_t transaction_identifier,
      libcdata_array_t *snapshots,
      int recursion_depth,
      libcerror_error_t **error )
@@ -1885,7 +1884,6 @@ int libfsapfs_snapshot_metadata_tree_get_snapshots_from_branch_node(
 			          snapshot_metadata_tree,
 			          file_io_handle,
 			          sub_node,
-			          transaction_identifier,
 			          snapshots,
 			          recursion_depth + 1,
 			          error );
@@ -1924,7 +1922,6 @@ on_error:
 int libfsapfs_snapshot_metadata_tree_get_snapshots(
      libfsapfs_snapshot_metadata_tree_t *snapshot_metadata_tree,
      libbfio_handle_t *file_io_handle,
-     uint64_t transaction_identifier,
      libcdata_array_t *snapshots,
      libcerror_error_t **error )
 {
@@ -2024,7 +2021,6 @@ int libfsapfs_snapshot_metadata_tree_get_snapshots(
 		          snapshot_metadata_tree,
 		          file_io_handle,
 		          root_node,
-		          transaction_identifier,
 		          snapshots,
 		          0,
 		          error );
