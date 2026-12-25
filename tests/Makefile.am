@@ -661,6 +661,7 @@ fsapfs_test_file_system_btree_SOURCES = \
 	fsapfs_test_file_system_btree.c \
 	fsapfs_test_functions.c fsapfs_test_functions.h \
 	fsapfs_test_libbfio.h \
+	fsapfs_test_libcdata.h \
 	fsapfs_test_libcerror.h \
 	fsapfs_test_libfsapfs.h \
 	fsapfs_test_macros.h \
@@ -668,6 +669,8 @@ fsapfs_test_file_system_btree_SOURCES = \
 	fsapfs_test_unused.h
 
 fsapfs_test_file_system_btree_LDADD = \
+	@LIBFDATA_LIBADD@ \
+	@LIBFCACHE_LIBADD@ \
 	@LIBBFIO_LIBADD@ \
 	@LIBCPATH_LIBADD@ \
 	@LIBCFILE_LIBADD@ \
