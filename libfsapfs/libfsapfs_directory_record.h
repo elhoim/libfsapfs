@@ -51,6 +51,10 @@ struct libfsapfs_directory_record
 	 */
 	uint32_t name_hash;
 
+	/* Value to indicate the key data contains a name hash
+	 */
+	uint8_t has_name_hash;
+
 	/* Added time
 	 */
 	uint64_t added_time;
