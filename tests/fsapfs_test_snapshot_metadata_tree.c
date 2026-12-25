@@ -33,6 +33,7 @@
 #include "fsapfs_test_memory.h"
 #include "fsapfs_test_unused.h"
 
+#include "../libfsapfs/libfsapfs_btree_entry.h"
 #include "../libfsapfs/libfsapfs_snapshot_metadata_tree.h"
 
 #if defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT )
@@ -75,6 +76,145 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libfsapfs_snapshot_metadata_tree_get_sub_node_block_number_from_entry function
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_snapshot_metadata_tree_get_sub_node_block_number_from_entry(
+     void )
+{
+	uint8_t value_data[ 8 ]        = { 0x51, 0x19, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+
+	libcerror_error_t *error       = NULL;
+	libfsapfs_btree_entry_t *entry = NULL;
+	uint64_t sub_node_block_number = 0;
+	int result                     = 0;
+
+	/* Initialize test
+	 */
+	result = libfsapfs_btree_entry_initialize(
+	          &entry,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_btree_entry_set_value_data(
+	          entry,
+	          value_data,
+	          8,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test regular cases
+	 */
+	result = libfsapfs_snapshot_metadata_tree_get_sub_node_block_number_from_entry(
+	          entry,
+	          &sub_node_block_number,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_UINT64(
+	 "sub_node_block_number",
+	 sub_node_block_number,
+	 (uint64_t) 6481 );
+
+	/* Test error cases
+	 */
+	result = libfsapfs_snapshot_metadata_tree_get_sub_node_block_number_from_entry(
+	          NULL,
+	          &sub_node_block_number,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_snapshot_metadata_tree_get_sub_node_block_number_from_entry(
+	          entry,
+	          NULL,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	entry->value_data_size = 40;
+
+	result = libfsapfs_snapshot_metadata_tree_get_sub_node_block_number_from_entry(
+	          entry,
+	          &sub_node_block_number,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Clean up
+	 */
+	result = libfsapfs_btree_entry_free(
+	          &entry,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( entry != NULL )
+	{
+		libfsapfs_btree_entry_free(
+		 &entry,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -100,7 +240,9 @@ int main(
 	 "libfsapfs_snapshot_metadata_tree_free",
 	 fsapfs_test_snapshot_metadata_tree_free );
 
-	/* TODO: add tests for libfsapfs_snapshot_metadata_tree_get_sub_node_block_number_from_entry */
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_snapshot_metadata_tree_get_sub_node_block_number_from_entry",
+	 fsapfs_test_snapshot_metadata_tree_get_sub_node_block_number_from_entry );
 
 	/* TODO: add tests for libfsapfs_snapshot_metadata_tree_get_root_node */
 

@@ -32,7 +32,6 @@
 #include "libfsapfs_libcerror.h"
 #include "libfsapfs_libfcache.h"
 #include "libfsapfs_libfdata.h"
-#include "libfsapfs_object_map_btree.h"
 #include "libfsapfs_snapshot_metadata.h"
 
 #if defined( __cplusplus )
@@ -59,10 +58,6 @@ struct libfsapfs_snapshot_metadata_tree
 	 */
 	libfcache_cache_t *node_cache;
 
-	/* The volume object map B-tree
-	 */
-	libfsapfs_object_map_btree_t *object_map_btree;
-
 	/* Block number of B-tree root node
 	 */
 	uint64_t root_node_block_number;
@@ -72,7 +67,6 @@ int libfsapfs_snapshot_metadata_tree_initialize(
      libfsapfs_snapshot_metadata_tree_t **snapshot_metadata_tree,
      libfsapfs_io_handle_t *io_handle,
      libfdata_vector_t *data_block_vector,
-     libfsapfs_object_map_btree_t *object_map_btree,
      uint64_t root_node_block_number,
      libcerror_error_t **error );
 
@@ -81,10 +75,7 @@ int libfsapfs_snapshot_metadata_tree_free(
      libcerror_error_t **error );
 
 int libfsapfs_snapshot_metadata_tree_get_sub_node_block_number_from_entry(
-     libfsapfs_snapshot_metadata_tree_t *snapshot_metadata_tree,
-     libbfio_handle_t *file_io_handle,
      libfsapfs_btree_entry_t *entry,
-     uint64_t transaction_identifier,
      uint64_t *sub_node_block_number,
      libcerror_error_t **error );
 
@@ -134,7 +125,6 @@ int libfsapfs_snapshot_metadata_tree_get_snapshots_from_branch_node(
      libfsapfs_snapshot_metadata_tree_t *snapshot_metadata_tree,
      libbfio_handle_t *file_io_handle,
      libfsapfs_btree_node_t *node,
-     uint64_t transaction_identifier,
      libcdata_array_t *snapshots,
      int recursion_depth,
      libcerror_error_t **error );
@@ -142,7 +132,6 @@ int libfsapfs_snapshot_metadata_tree_get_snapshots_from_branch_node(
 int libfsapfs_snapshot_metadata_tree_get_snapshots(
      libfsapfs_snapshot_metadata_tree_t *snapshot_metadata_tree,
      libbfio_handle_t *file_io_handle,
-     uint64_t transaction_identifier,
      libcdata_array_t *snapshots,
      libcerror_error_t **error );
 
