@@ -126,6 +126,7 @@ int libfsapfs_snapshot_metadata_tree_get_snapshots_from_branch_node(
      libbfio_handle_t *file_io_handle,
      libfsapfs_btree_node_t *node,
      libcdata_array_t *snapshots,
+     libcdata_btree_t *read_nodes_tree,
      int recursion_depth,
      libcerror_error_t **error );
 

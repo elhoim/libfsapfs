@@ -971,6 +971,7 @@ fsapfs_test_snapshot_metadata_LDADD = \
 	@LIBCERROR_LIBADD@
 
 fsapfs_test_snapshot_metadata_tree_SOURCES = \
+	fsapfs_test_libcdata.h \
 	fsapfs_test_libcerror.h \
 	fsapfs_test_libfsapfs.h \
 	fsapfs_test_macros.h \
@@ -979,6 +980,8 @@ fsapfs_test_snapshot_metadata_tree_SOURCES = \
 	fsapfs_test_unused.h
 
 fsapfs_test_snapshot_metadata_tree_LDADD = \
+	@LIBFCACHE_LIBADD@ \
+	@LIBCDATA_LIBADD@ \
 	../libfsapfs/libfsapfs.la \
 	@LIBCERROR_LIBADD@
 

@@ -192,6 +192,7 @@ int libfsapfs_file_system_btree_get_directory_entries_from_branch_node(
      uint64_t parent_identifier,
      uint64_t transaction_identifier,
      libcdata_array_t *directory_entries,
+     libcdata_btree_t *read_nodes_tree,
      int recursion_depth,
      libcerror_error_t **error );
 
@@ -217,6 +218,7 @@ int libfsapfs_file_system_btree_get_attributes_from_branch_node(
      uint64_t identifier,
      uint64_t transaction_identifier,
      libcdata_array_t *extended_attributes_array,
+     libcdata_btree_t *read_nodes_tree,
      int recursion_depth,
      libcerror_error_t **error );
 
@@ -242,6 +244,7 @@ int libfsapfs_file_system_btree_get_file_extents_from_branch_node(
      uint64_t identifier,
      uint64_t transaction_identifier,
      libcdata_array_t *file_extents,
+     libcdata_btree_t *read_nodes_tree,
      int recursion_depth,
      libcerror_error_t **error );
 

@@ -1657,6 +1657,7 @@ int libfsapfs_snapshot_metadata_tree_get_snapshots_from_branch_node(
      libbfio_handle_t *file_io_handle,
      libfsapfs_btree_node_t *node,
      libcdata_array_t *snapshots,
+     libcdata_btree_t *read_nodes_tree,
      int recursion_depth,
      libcerror_error_t **error )
 {
@@ -1838,6 +1839,21 @@ int libfsapfs_snapshot_metadata_tree_get_snapshots_from_branch_node(
 
 			goto on_error;
 		}
+		if( libfsapfs_btree_node_check_if_first_read(
+		     read_nodes_tree,
+		     sub_node_block_number,
+		     error ) != 1 )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+			 "%s: unable to determine if B-tree sub node in block: %" PRIu64 " is read for the first time.",
+			 function,
+			 sub_node_block_number );
+
+			goto on_error;
+		}
 		if( libfsapfs_snapshot_metadata_tree_get_sub_node(
 		     snapshot_metadata_tree,
 		     file_io_handle,
@@ -1885,6 +1901,7 @@ int libfsapfs_snapshot_metadata_tree_get_snapshots_from_branch_node(
 			          file_io_handle,
 			          sub_node,
 			          snapshots,
+			          read_nodes_tree,
 			          recursion_depth + 1,
 			          error );
 		}
@@ -1925,6 +1942,7 @@ int libfsapfs_snapshot_metadata_tree_get_snapshots(
      libcdata_array_t *snapshots,
      libcerror_error_t **error )
 {
+	libcdata_btree_t *read_nodes_tree = NULL;
 	libfsapfs_btree_node_t *root_node = NULL;
 	static char *function             = "libfsapfs_snapshot_metadata_tree_get_snapshots";
 	int is_leaf_node                  = 0;
@@ -2017,11 +2035,26 @@ int libfsapfs_snapshot_metadata_tree_get_snapshots(
 	}
 	else
 	{
+		if( libcdata_btree_initialize(
+		     &read_nodes_tree,
+		     257,
+		     error ) != 1 )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			 LIBCERROR_RUNTIME_ERROR_INITIALIZE_FAILED,
+			 "%s: unable to create read nodes tree.",
+			 function );
+
+			goto on_error;
+		}
 		result = libfsapfs_snapshot_metadata_tree_get_snapshots_from_branch_node(
 		          snapshot_metadata_tree,
 		          file_io_handle,
 		          root_node,
 		          snapshots,
+		          read_nodes_tree,
 		          0,
 		          error );
 	}
@@ -2035,6 +2068,23 @@ int libfsapfs_snapshot_metadata_tree_get_snapshots(
 		 function );
 
 		goto on_error;
+	}
+	if( read_nodes_tree != NULL )
+	{
+		if( libcdata_btree_free(
+		     &read_nodes_tree,
+		     (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_btree_node_block_number_free,
+		     error ) != 1 )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			 LIBCERROR_RUNTIME_ERROR_FINALIZE_FAILED,
+			 "%s: unable to free read nodes tree.",
+			 function );
+
+			goto on_error;
+		}
 	}
 #if defined( HAVE_PROFILER )
 	if( snapshot_metadata_tree->io_handle->profiler != NULL )
@@ -2062,6 +2112,13 @@ int libfsapfs_snapshot_metadata_tree_get_snapshots(
 	return( result );
 
 on_error:
+	if( read_nodes_tree != NULL )
+	{
+		libcdata_btree_free(
+		 &read_nodes_tree,
+		 (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_btree_node_block_number_free,
+		 NULL );
+	}
 	libcdata_array_empty(
 	 snapshots,
 	 (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_snapshot_metadata_free,
