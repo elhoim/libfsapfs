@@ -95,6 +95,20 @@ int libfsapfs_btree_node_get_entry_by_index(
      libfsapfs_btree_entry_t **btree_entry,
      libcerror_error_t **error );
 
+int libfsapfs_btree_node_block_number_free(
+     uint64_t **block_number,
+     libcerror_error_t **error );
+
+int libfsapfs_btree_node_block_number_compare(
+     uint64_t *first_block_number,
+     uint64_t *second_block_number,
+     libcerror_error_t **error );
+
+int libfsapfs_btree_node_check_if_first_read(
+     libcdata_btree_t *read_nodes_tree,
+     uint64_t block_number,
+     libcerror_error_t **error );
+
 #if defined( __cplusplus )
 }
 #endif

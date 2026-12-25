@@ -926,3 +926,151 @@ int libfsapfs_btree_node_get_entry_by_index(
 	return( 1 );
 }
 
+/* Frees a block number
+ * Returns 1 if successful or -1 on error
+ */
+int libfsapfs_btree_node_block_number_free(
+     uint64_t **block_number,
+     libcerror_error_t **error )
+{
+	static char *function = "libfsapfs_btree_node_block_number_free";
+
+	if( block_number == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid block number.",
+		 function );
+
+		return( -1 );
+	}
+	if( *block_number != NULL )
+	{
+		memory_free(
+		 *block_number );
+
+		*block_number = NULL;
+	}
+	return( 1 );
+}
+
+/* Compares two block numbers
+ * Returns LIBCDATA_COMPARE_LESS, LIBCDATA_COMPARE_EQUAL, LIBCDATA_COMPARE_GREATER if successful or -1 on error
+ */
+int libfsapfs_btree_node_block_number_compare(
+     uint64_t *first_block_number,
+     uint64_t *second_block_number,
+     libcerror_error_t **error )
+{
+	static char *function = "libfsapfs_btree_node_block_number_compare";
+
+	if( first_block_number == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid first block number.",
+		 function );
+
+		return( -1 );
+	}
+	if( second_block_number == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid second block number.",
+		 function );
+
+		return( -1 );
+	}
+	if( *first_block_number < *second_block_number )
+	{
+		return( LIBCDATA_COMPARE_LESS );
+	}
+	else if( *first_block_number > *second_block_number )
+	{
+		return( LIBCDATA_COMPARE_GREATER );
+	}
+	return( LIBCDATA_COMPARE_EQUAL );
+}
+
+/* Checks if this is the first time the node is being read
+ * The block numbers of the nodes that were read are stored in the tree
+ * Returns 1 if successful or -1 on error
+ */
+int libfsapfs_btree_node_check_if_first_read(
+     libcdata_btree_t *read_nodes_tree,
+     uint64_t block_number,
+     libcerror_error_t **error )
+{
+	libcdata_tree_node_t *upper_node = NULL;
+	uint64_t *existing_block_number  = NULL;
+	uint64_t *safe_block_number      = NULL;
+	static char *function            = "libfsapfs_btree_node_check_if_first_read";
+	int result                       = 0;
+	int value_index                  = 0;
+
+	safe_block_number = (uint64_t *) memory_allocate(
+	                                  sizeof( uint64_t ) );
+
+	if( safe_block_number == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_MEMORY,
+		 LIBCERROR_MEMORY_ERROR_INSUFFICIENT,
+		 "%s: unable to create block number.",
+		 function );
+
+		goto on_error;
+	}
+	*safe_block_number = block_number;
+
+	result = libcdata_btree_insert_value(
+	          read_nodes_tree,
+	          &value_index,
+	          (intptr_t *) safe_block_number,
+	          (int (*)(intptr_t *, intptr_t *, libcerror_error_t **)) &libfsapfs_btree_node_block_number_compare,
+	          &upper_node,
+	          (intptr_t **) &existing_block_number,
+	          error );
+
+	if( result == -1 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+		 LIBCERROR_RUNTIME_ERROR_APPEND_FAILED,
+		 "%s: unable to insert block number: %" PRIu64 " in tree.",
+		 function,
+		 block_number );
+
+		goto on_error;
+	}
+	else if( result == 0 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+		 LIBCERROR_RUNTIME_ERROR_VALUE_ALREADY_SET,
+		 "%s: invalid B-tree node in block: %" PRIu64 " value already read.",
+		 function,
+		 block_number );
+
+		goto on_error;
+	}
+	return( 1 );
+
+on_error:
+	if( safe_block_number != NULL )
+	{
+		memory_free(
+		 safe_block_number );
+	}
+	return( -1 );
+}
