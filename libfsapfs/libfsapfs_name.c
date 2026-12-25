@@ -7211,8 +7211,10 @@ int libfsapfs_name_compare_with_utf8_string(
 	libuna_unicode_character_t utf8_unicode_character              = 0;
 	size_t name_index                                              = 0;
 	size_t utf8_string_index                                       = 0;
-	uint8_t nfd_character_index                                    = 0;
-	uint8_t number_of_nfd_characters                               = 0;
+	uint8_t name_nfd_character_index                               = 0;
+	uint8_t name_number_of_nfd_characters                          = 0;
+	uint8_t utf8_nfd_character_index                               = 0;
+	uint8_t utf8_number_of_nfd_characters                          = 0;
 
 	if( name == NULL )
 	{
@@ -7279,97 +7281,95 @@ int libfsapfs_name_compare_with_utf8_string(
 	{
 		utf8_string_length -= 1;
 	}
-	while( ( name_index < name_size )
-	    && ( utf8_string_index < utf8_string_length ) )
+	/* The name and the string can use different normalization forms,
+	 * hence compare the individual characters of their decomposed forms
+	 */
+	while( ( ( name_index < name_size )
+	   ||    ( name_nfd_character_index < name_number_of_nfd_characters ) )
+	  &&   ( ( utf8_string_index < utf8_string_length )
+	   ||    ( utf8_nfd_character_index < utf8_number_of_nfd_characters ) ) )
 	{
-		if( libuna_unicode_character_copy_from_utf8(
-		     &name_unicode_character,
-		     name,
-		     name_size,
-		     &name_index,
-		     error ) != 1 )
+		if( name_nfd_character_index >= name_number_of_nfd_characters )
 		{
-			libcerror_error_set(
-			 error,
-			 LIBCERROR_ERROR_DOMAIN_CONVERSION,
-			 LIBCERROR_CONVERSION_ERROR_INPUT_FAILED,
-			 "%s: unable to copy Unicode character from UTF-8 encoded name.",
-			 function );
-
-			return( -1 );
-		}
-		if( libuna_unicode_character_copy_from_utf8(
-		     &utf8_unicode_character,
-		     utf8_string,
-		     utf8_string_length,
-		     &utf8_string_index,
-		     error ) != 1 )
-		{
-			libcerror_error_set(
-			 error,
-			 LIBCERROR_ERROR_DOMAIN_CONVERSION,
-			 LIBCERROR_CONVERSION_ERROR_OUTPUT_FAILED,
-			 "%s: unable to copy Unicode character from UTF-8 string.",
-			 function );
-
-			return( -1 );
-		}
-		if( use_case_folding != 0 )
-		{
-			libfsapfs_name_get_case_folding_mapping(
-			 utf8_unicode_character );
-
-			libfsapfs_name_get_case_folding_mapping(
-			 name_unicode_character );
-		}
-		libfsapfs_name_get_decomposition_mapping(
-		 utf8_unicode_character,
-		 utf8_nfd_mapping,
-		 utf8_single_nfd_mapping );
-
-		libfsapfs_name_get_decomposition_mapping(
-		 name_unicode_character,
-		 name_nfd_mapping,
-		 name_single_nfd_mapping );
-
-		if( utf8_nfd_mapping->number_of_characters < name_nfd_mapping->number_of_characters )
-		{
-			number_of_nfd_characters = utf8_nfd_mapping->number_of_characters;
-		}
-		else
-		{
-			number_of_nfd_characters = name_nfd_mapping->number_of_characters;
-		}
-		for( nfd_character_index = 0;
-		     nfd_character_index < number_of_nfd_characters;
-		     nfd_character_index++ )
-		{
-			utf8_unicode_character = utf8_nfd_mapping->characters[ nfd_character_index ];
-			name_unicode_character = name_nfd_mapping->characters[ nfd_character_index ];
-
-			if( utf8_unicode_character < name_unicode_character )
+			if( libuna_unicode_character_copy_from_utf8(
+			     &name_unicode_character,
+			     name,
+			     name_size,
+			     &name_index,
+			     error ) != 1 )
 			{
-				return( LIBUNA_COMPARE_LESS );
+				libcerror_error_set(
+				 error,
+				 LIBCERROR_ERROR_DOMAIN_CONVERSION,
+				 LIBCERROR_CONVERSION_ERROR_INPUT_FAILED,
+				 "%s: unable to copy Unicode character from UTF-8 encoded name.",
+				 function );
+
+				return( -1 );
 			}
-			else if( utf8_unicode_character > name_unicode_character )
+			if( use_case_folding != 0 )
 			{
-				return( LIBUNA_COMPARE_GREATER );
+				libfsapfs_name_get_case_folding_mapping(
+				 name_unicode_character );
 			}
+			libfsapfs_name_get_decomposition_mapping(
+			 name_unicode_character,
+			 name_nfd_mapping,
+			 name_single_nfd_mapping );
+
+			name_nfd_character_index      = 0;
+			name_number_of_nfd_characters = name_nfd_mapping->number_of_characters;
 		}
-		if( utf8_nfd_mapping->number_of_characters < name_nfd_mapping->number_of_characters )
+		if( utf8_nfd_character_index >= utf8_number_of_nfd_characters )
 		{
-			return( LIBUNA_COMPARE_GREATER );
+			if( libuna_unicode_character_copy_from_utf8(
+			     &utf8_unicode_character,
+			     utf8_string,
+			     utf8_string_length,
+			     &utf8_string_index,
+			     error ) != 1 )
+			{
+				libcerror_error_set(
+				 error,
+				 LIBCERROR_ERROR_DOMAIN_CONVERSION,
+				 LIBCERROR_CONVERSION_ERROR_OUTPUT_FAILED,
+				 "%s: unable to copy Unicode character from UTF-8 string.",
+				 function );
+
+				return( -1 );
+			}
+			if( use_case_folding != 0 )
+			{
+				libfsapfs_name_get_case_folding_mapping(
+				 utf8_unicode_character );
+			}
+			libfsapfs_name_get_decomposition_mapping(
+			 utf8_unicode_character,
+			 utf8_nfd_mapping,
+			 utf8_single_nfd_mapping );
+
+			utf8_nfd_character_index      = 0;
+			utf8_number_of_nfd_characters = utf8_nfd_mapping->number_of_characters;
 		}
-		else if( utf8_nfd_mapping->number_of_characters > name_nfd_mapping->number_of_characters )
+		name_unicode_character = name_nfd_mapping->characters[ name_nfd_character_index++ ];
+		utf8_unicode_character = utf8_nfd_mapping->characters[ utf8_nfd_character_index++ ];
+
+		if( utf8_unicode_character < name_unicode_character )
 		{
 			return( LIBUNA_COMPARE_LESS );
 		}
+		else if( utf8_unicode_character > name_unicode_character )
+		{
+			return( LIBUNA_COMPARE_GREATER );
+		}
 	}
-	if( utf8_string_index < utf8_string_length )
+	if( ( utf8_string_index < utf8_string_length )
+	 || ( utf8_nfd_character_index < utf8_number_of_nfd_characters ) )
 	{
 		return( LIBUNA_COMPARE_GREATER );
 	}
-	else if( name_index < name_size )
+	else if( ( name_index < name_size )
+	      || ( name_nfd_character_index < name_number_of_nfd_characters ) )
 	{
 		return( LIBUNA_COMPARE_LESS );
 	}
@@ -7397,8 +7397,10 @@ int libfsapfs_name_compare_with_utf16_string(
 	libuna_unicode_character_t utf16_unicode_character              = 0;
 	size_t name_index                                               = 0;
 	size_t utf16_string_index                                       = 0;
-	uint8_t nfd_character_index                                     = 0;
-	uint8_t number_of_nfd_characters                                = 0;
+	uint8_t name_nfd_character_index                                = 0;
+	uint8_t name_number_of_nfd_characters                           = 0;
+	uint8_t utf16_nfd_character_index                               = 0;
+	uint8_t utf16_number_of_nfd_characters                          = 0;
 
 	if( name == NULL )
 	{
@@ -7465,97 +7467,95 @@ int libfsapfs_name_compare_with_utf16_string(
 	{
 		utf16_string_length -= 1;
 	}
-	while( ( name_index < name_size )
-	    && ( utf16_string_index < utf16_string_length ) )
+	/* The name and the string can use different normalization forms,
+	 * hence compare the individual characters of their decomposed forms
+	 */
+	while( ( ( name_index < name_size )
+	   ||    ( name_nfd_character_index < name_number_of_nfd_characters ) )
+	  &&   ( ( utf16_string_index < utf16_string_length )
+	   ||    ( utf16_nfd_character_index < utf16_number_of_nfd_characters ) ) )
 	{
-		if( libuna_unicode_character_copy_from_utf8(
-		     &name_unicode_character,
-		     name,
-		     name_size,
-		     &name_index,
-		     error ) != 1 )
+		if( name_nfd_character_index >= name_number_of_nfd_characters )
 		{
-			libcerror_error_set(
-			 error,
-			 LIBCERROR_ERROR_DOMAIN_CONVERSION,
-			 LIBCERROR_CONVERSION_ERROR_INPUT_FAILED,
-			 "%s: unable to copy Unicode character from UTF-8 encoded name.",
-			 function );
-
-			return( -1 );
-		}
-		if( libuna_unicode_character_copy_from_utf16(
-		     &utf16_unicode_character,
-		     utf16_string,
-		     utf16_string_length,
-		     &utf16_string_index,
-		     error ) != 1 )
-		{
-			libcerror_error_set(
-			 error,
-			 LIBCERROR_ERROR_DOMAIN_CONVERSION,
-			 LIBCERROR_CONVERSION_ERROR_OUTPUT_FAILED,
-			 "%s: unable to copy Unicode character from UTF-16 string.",
-			 function );
-
-			return( -1 );
-		}
-		if( use_case_folding != 0 )
-		{
-			libfsapfs_name_get_case_folding_mapping(
-			 utf16_unicode_character );
-
-			libfsapfs_name_get_case_folding_mapping(
-			 name_unicode_character );
-		}
-		libfsapfs_name_get_decomposition_mapping(
-		 utf16_unicode_character,
-		 utf16_nfd_mapping,
-		 utf16_single_nfd_mapping );
-
-		libfsapfs_name_get_decomposition_mapping(
-		 name_unicode_character,
-		 name_nfd_mapping,
-		 name_single_nfd_mapping );
-
-		if( utf16_nfd_mapping->number_of_characters < name_nfd_mapping->number_of_characters )
-		{
-			number_of_nfd_characters = utf16_nfd_mapping->number_of_characters;
-		}
-		else
-		{
-			number_of_nfd_characters = name_nfd_mapping->number_of_characters;
-		}
-		for( nfd_character_index = 0;
-		     nfd_character_index < number_of_nfd_characters;
-		     nfd_character_index++ )
-		{
-			utf16_unicode_character = utf16_nfd_mapping->characters[ nfd_character_index ];
-			name_unicode_character  = name_nfd_mapping->characters[ nfd_character_index ];
-
-			if( utf16_unicode_character < name_unicode_character )
+			if( libuna_unicode_character_copy_from_utf8(
+			     &name_unicode_character,
+			     name,
+			     name_size,
+			     &name_index,
+			     error ) != 1 )
 			{
-				return( LIBUNA_COMPARE_LESS );
+				libcerror_error_set(
+				 error,
+				 LIBCERROR_ERROR_DOMAIN_CONVERSION,
+				 LIBCERROR_CONVERSION_ERROR_INPUT_FAILED,
+				 "%s: unable to copy Unicode character from UTF-8 encoded name.",
+				 function );
+
+				return( -1 );
 			}
-			else if( utf16_unicode_character > name_unicode_character )
+			if( use_case_folding != 0 )
 			{
-				return( LIBUNA_COMPARE_GREATER );
+				libfsapfs_name_get_case_folding_mapping(
+				 name_unicode_character );
 			}
+			libfsapfs_name_get_decomposition_mapping(
+			 name_unicode_character,
+			 name_nfd_mapping,
+			 name_single_nfd_mapping );
+
+			name_nfd_character_index      = 0;
+			name_number_of_nfd_characters = name_nfd_mapping->number_of_characters;
 		}
-		if( utf16_nfd_mapping->number_of_characters < name_nfd_mapping->number_of_characters )
+		if( utf16_nfd_character_index >= utf16_number_of_nfd_characters )
 		{
-			return( LIBUNA_COMPARE_GREATER );
+			if( libuna_unicode_character_copy_from_utf16(
+			     &utf16_unicode_character,
+			     utf16_string,
+			     utf16_string_length,
+			     &utf16_string_index,
+			     error ) != 1 )
+			{
+				libcerror_error_set(
+				 error,
+				 LIBCERROR_ERROR_DOMAIN_CONVERSION,
+				 LIBCERROR_CONVERSION_ERROR_OUTPUT_FAILED,
+				 "%s: unable to copy Unicode character from UTF-16 string.",
+				 function );
+
+				return( -1 );
+			}
+			if( use_case_folding != 0 )
+			{
+				libfsapfs_name_get_case_folding_mapping(
+				 utf16_unicode_character );
+			}
+			libfsapfs_name_get_decomposition_mapping(
+			 utf16_unicode_character,
+			 utf16_nfd_mapping,
+			 utf16_single_nfd_mapping );
+
+			utf16_nfd_character_index      = 0;
+			utf16_number_of_nfd_characters = utf16_nfd_mapping->number_of_characters;
 		}
-		else if( utf16_nfd_mapping->number_of_characters > name_nfd_mapping->number_of_characters )
+		name_unicode_character  = name_nfd_mapping->characters[ name_nfd_character_index++ ];
+		utf16_unicode_character = utf16_nfd_mapping->characters[ utf16_nfd_character_index++ ];
+
+		if( utf16_unicode_character < name_unicode_character )
 		{
 			return( LIBUNA_COMPARE_LESS );
 		}
+		else if( utf16_unicode_character > name_unicode_character )
+		{
+			return( LIBUNA_COMPARE_GREATER );
+		}
 	}
-	if( utf16_string_index < utf16_string_length )
+	if( ( utf16_string_index < utf16_string_length )
+	 || ( utf16_nfd_character_index < utf16_number_of_nfd_characters ) )
 	{
 		return( LIBUNA_COMPARE_GREATER );
 	}
-	else if( name_index < name_size )
+	else if( ( name_index < name_size )
+	      || ( name_nfd_character_index < name_number_of_nfd_characters ) )
 	{
 		return( LIBUNA_COMPARE_LESS );
 	}

@@ -123,12 +123,16 @@ on_error:
 int fsapfs_test_name_compare_with_utf8_string(
      void )
 {
-	uint8_t utf8_string_equal[ 6 ]   = { 'e', 'q', 'u', 'a', 'l', 0 };
-	uint8_t utf8_string_greater[ 7 ] = { 'g', 'r', 'e', 'a', 't', 'e', 'r' };
-	uint8_t utf8_string_less[ 4 ]    = { 'l', 'e', 's', 's' };
-	uint8_t utf8_string_more[ 4 ]    = { 'm', 'o', 'r', 'e' };
-	libcerror_error_t *error         = NULL;
-	int result                       = 0;
+	uint8_t utf8_string_equal[ 6 ]      = { 'e', 'q', 'u', 'a', 'l', 0 };
+	uint8_t utf8_string_greater[ 7 ]    = { 'g', 'r', 'e', 'a', 't', 'e', 'r' };
+	uint8_t utf8_string_less[ 4 ]       = { 'l', 'e', 's', 's' };
+	uint8_t utf8_string_more[ 4 ]       = { 'm', 'o', 'r', 'e' };
+	uint8_t utf8_name_composed[ 5 ]     = { 'c', 'a', 'f', 0xc3, 0xa9 };
+	uint8_t utf8_name_decomposed[ 6 ]   = { 'c', 'a', 'f', 'e', 0xcc, 0x81 };
+	uint8_t utf8_string_composed[ 5 ]   = { 'c', 'a', 'f', 0xc3, 0xa9 };
+	uint8_t utf8_string_decomposed[ 6 ] = { 'c', 'a', 'f', 'e', 0xcc, 0x81 };
+	libcerror_error_t *error            = NULL;
+	int result                          = 0;
 
 	/* Test regular cases
 	 */
@@ -221,6 +225,76 @@ int fsapfs_test_name_compare_with_utf8_string(
 	          (uint8_t *) "lesser",
 	          7,
 	          utf8_string_less,
+	          4,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_LESS );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test names in different normalization forms
+	 */
+	result = libfsapfs_name_compare_with_utf8_string(
+	          (uint8_t *) "cafe",
+	          5,
+	          utf8_string_composed,
+	          5,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_GREATER );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_name_compare_with_utf8_string(
+	          utf8_name_composed,
+	          5,
+	          utf8_string_decomposed,
+	          6,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_EQUAL );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_name_compare_with_utf8_string(
+	          utf8_name_decomposed,
+	          6,
+	          utf8_string_composed,
+	          5,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_EQUAL );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_name_compare_with_utf8_string(
+	          utf8_name_composed,
+	          5,
+	          utf8_string_decomposed,
 	          4,
 	          0,
 	          &error );
@@ -333,12 +407,16 @@ on_error:
 int fsapfs_test_name_compare_with_utf16_string(
      void )
 {
-	uint16_t utf16_string_equal[ 6 ]   = { 'e', 'q', 'u', 'a', 'l', 0 };
-	uint16_t utf16_string_greater[ 7 ] = { 'g', 'r', 'e', 'a', 't', 'e', 'r' };
-	uint16_t utf16_string_less[ 4 ]    = { 'l', 'e', 's', 's' };
-	uint16_t utf16_string_more[ 4 ]    = { 'm', 'o', 'r', 'e' };
-	libcerror_error_t *error           = NULL;
-	int result                         = 0;
+	uint16_t utf16_string_equal[ 6 ]      = { 'e', 'q', 'u', 'a', 'l', 0 };
+	uint16_t utf16_string_greater[ 7 ]    = { 'g', 'r', 'e', 'a', 't', 'e', 'r' };
+	uint16_t utf16_string_less[ 4 ]       = { 'l', 'e', 's', 's' };
+	uint16_t utf16_string_more[ 4 ]       = { 'm', 'o', 'r', 'e' };
+	uint8_t utf8_name_composed[ 5 ]       = { 'c', 'a', 'f', 0xc3, 0xa9 };
+	uint8_t utf8_name_decomposed[ 6 ]     = { 'c', 'a', 'f', 'e', 0xcc, 0x81 };
+	uint16_t utf16_string_composed[ 4 ]   = { 'c', 'a', 'f', 0x00e9 };
+	uint16_t utf16_string_decomposed[ 5 ] = { 'c', 'a', 'f', 'e', 0x0301 };
+	libcerror_error_t *error              = NULL;
+	int result                            = 0;
 
 	/* Test regular cases
 	 */
@@ -431,6 +509,76 @@ int fsapfs_test_name_compare_with_utf16_string(
 	          (uint8_t *) "lesser",
 	          7,
 	          utf16_string_less,
+	          4,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_LESS );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test names in different normalization forms
+	 */
+	result = libfsapfs_name_compare_with_utf16_string(
+	          (uint8_t *) "cafe",
+	          5,
+	          utf16_string_composed,
+	          4,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_GREATER );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_name_compare_with_utf16_string(
+	          utf8_name_composed,
+	          5,
+	          utf16_string_decomposed,
+	          5,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_EQUAL );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_name_compare_with_utf16_string(
+	          utf8_name_decomposed,
+	          6,
+	          utf16_string_composed,
+	          4,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 LIBUNA_COMPARE_EQUAL );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsapfs_name_compare_with_utf16_string(
+	          utf8_name_composed,
+	          5,
+	          utf16_string_decomposed,
 	          4,
 	          0,
 	          &error );
