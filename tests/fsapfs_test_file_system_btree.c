@@ -20,7 +20,9 @@
  */
 
 #include <common.h>
+#include <byte_stream.h>
 #include <file_stream.h>
+#include <memory.h>
 #include <types.h>
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
@@ -28,13 +30,25 @@
 #endif
 
 #include "fsapfs_test_functions.h"
+#include "fsapfs_test_libbfio.h"
+#include "fsapfs_test_libcdata.h"
 #include "fsapfs_test_libcerror.h"
 #include "fsapfs_test_libfsapfs.h"
 #include "fsapfs_test_macros.h"
 #include "fsapfs_test_memory.h"
 #include "fsapfs_test_unused.h"
 
+#include "../libfsapfs/libfsapfs_attribute_values.h"
+#include "../libfsapfs/libfsapfs_container_data_handle.h"
+#include "../libfsapfs/libfsapfs_definitions.h"
+#include "../libfsapfs/libfsapfs_directory_record.h"
+#include "../libfsapfs/libfsapfs_file_extent.h"
 #include "../libfsapfs/libfsapfs_file_system_btree.h"
+#include "../libfsapfs/libfsapfs_inode.h"
+#include "../libfsapfs/libfsapfs_io_handle.h"
+#include "../libfsapfs/libfsapfs_libfcache.h"
+#include "../libfsapfs/libfsapfs_libfdata.h"
+#include "../libfsapfs/libfsapfs_object_map_btree.h"
 
 uint8_t fsapfs_test_file_system_btree_data1[ 4096 ] = {
 	0xf0, 0xac, 0xe4, 0x68, 0xe9, 0xb0, 0xe2, 0x5a, 0x04, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -559,6 +573,712 @@ on_error:
 	return( 0 );
 }
 
+/* Sets the header and footer of a B-tree node with 4096 bytes of data
+ * The entries are added by fsapfs_test_file_system_btree_set_node_entry
+ */
+void fsapfs_test_file_system_btree_set_node(
+     uint8_t *node_data,
+     uint32_t object_type,
+     uint32_t object_subtype,
+     uint16_t node_flags,
+     uint8_t number_of_entries )
+{
+	byte_stream_copy_from_uint32_little_endian(
+	 &( node_data[ 24 ] ),
+	 object_type );
+
+	byte_stream_copy_from_uint32_little_endian(
+	 &( node_data[ 28 ] ),
+	 object_subtype );
+
+	byte_stream_copy_from_uint16_little_endian(
+	 &( node_data[ 32 ] ),
+	 node_flags );
+
+	/* Number of keys and entries data size
+	 */
+	node_data[ 36 ] = number_of_entries;
+	node_data[ 42 ] = 128;
+
+	if( ( node_flags & 0x0001 ) != 0 )
+	{
+		/* Footer: node size
+		 */
+		byte_stream_copy_from_uint32_little_endian(
+		 &( node_data[ 4060 ] ),
+		 4096 );
+
+		if( ( node_flags & 0x0004 ) != 0 )
+		{
+			/* Footer: key and value size
+			 */
+			node_data[ 4064 ] = 16;
+			node_data[ 4068 ] = 16;
+		}
+	}
+}
+
+/* Sets an entry with a key of 16 bytes and a value of at most 24 bytes in a B-tree node
+ * Returns the value data
+ */
+uint8_t *fsapfs_test_file_system_btree_set_node_entry(
+          uint8_t *node_data,
+          uint8_t entry_index,
+          uint64_t first_key_value,
+          uint64_t second_key_value,
+          uint8_t value_data_size )
+{
+	uint8_t *entry_data        = NULL;
+	uint8_t *key_data          = NULL;
+	size_t footer_offset       = 4096;
+	uint16_t value_data_offset = 0;
+
+	key_data          = &( node_data[ 56 + 128 + ( 16 * entry_index ) ] );
+	value_data_offset = 24 * ( (uint16_t) entry_index + 1 );
+
+	if( ( node_data[ 32 ] & 0x01 ) != 0 )
+	{
+		footer_offset -= 40;
+	}
+	if( ( node_data[ 32 ] & 0x04 ) != 0 )
+	{
+		entry_data = &( node_data[ 56 + ( 4 * entry_index ) ] );
+
+		entry_data[ 0 ] = 16 * entry_index;
+
+		byte_stream_copy_from_uint16_little_endian(
+		 &( entry_data[ 2 ] ),
+		 value_data_offset );
+	}
+	else
+	{
+		entry_data = &( node_data[ 56 + ( 8 * entry_index ) ] );
+
+		entry_data[ 0 ] = 16 * entry_index;
+		entry_data[ 2 ] = 16;
+
+		byte_stream_copy_from_uint16_little_endian(
+		 &( entry_data[ 4 ] ),
+		 value_data_offset );
+
+		entry_data[ 6 ] = value_data_size;
+	}
+	byte_stream_copy_from_uint64_little_endian(
+	 &( key_data[ 0 ] ),
+	 first_key_value );
+
+	byte_stream_copy_from_uint64_little_endian(
+	 &( key_data[ 8 ] ),
+	 second_key_value );
+
+	return( &( node_data[ footer_offset - value_data_offset ] ) );
+}
+
+/* Tests one of the functions that retrieve values from multiple sub nodes,
+ * with a node cache that is smaller than the number of nodes
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_file_system_btree_get_values_with_small_node_cache(
+     uint8_t data_type )
+{
+	uint8_t data_types[ 3 ]                                  = {
+		LIBFSAPFS_FILE_SYSTEM_DATA_TYPE_EXTENDED_ATTRIBUTE,
+		LIBFSAPFS_FILE_SYSTEM_DATA_TYPE_FILE_EXTENT,
+		LIBFSAPFS_FILE_SYSTEM_DATA_TYPE_DIRECTORY_RECORD };
+
+	libbfio_handle_t *file_io_handle                         = NULL;
+	libcdata_array_t *values_array                           = NULL;
+	libcerror_error_t *error                                 = NULL;
+	libfdata_vector_t *data_block_vector                     = NULL;
+	libfsapfs_container_data_handle_t *container_data_handle = NULL;
+	libfsapfs_directory_record_t *directory_record           = NULL;
+	libfsapfs_file_system_btree_t *file_system_btree         = NULL;
+	libfsapfs_inode_t *inode                                 = NULL;
+	libfsapfs_io_handle_t *io_handle                         = NULL;
+	libfsapfs_object_map_btree_t *object_map_btree           = NULL;
+	int (*value_free_function)(
+	       intptr_t **value,
+	       libcerror_error_t **error )                       = NULL;
+	uint16_t utf16_path[ 11 ]                                = {
+		'f', 'i', 'l', 'e', '1', '/', 'f', 'i', 'l', 'e', '2' };
+
+	uint8_t utf8_path[ 11 ]                                  = {
+		'f', 'i', 'l', 'e', '1', '/', 'f', 'i', 'l', 'e', '2' };
+
+	uint8_t *data                                            = NULL;
+	uint8_t *value_data                                      = NULL;
+	intptr_t *value                                          = NULL;
+	size_t data_size                                         = 12 * 4096;
+	uint64_t file_system_identifier                          = 0;
+	uint64_t second_key_value                                = 0;
+	uint8_t leaf_node_index                                  = 0;
+	uint8_t value_index                                      = 0;
+	int element_index                                        = 0;
+	int number_of_values                                     = 0;
+	int result                                               = 0;
+
+	/* Initialize test
+	 * Block 1 contains the object map, block 2 the root node and block 3 to 11
+	 * the leaf nodes: 3 extended attributes, 3 file extents and 3 directory records
+	 */
+	data = (uint8_t *) memory_allocate(
+	                    data_size );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "data",
+	 data );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "data",
+	 memory_set(
+	  data,
+	  0,
+	  data_size ) );
+
+	fsapfs_test_file_system_btree_set_node(
+	 &( data[ 4096 ] ),
+	 0x40000002UL,
+	 0x0000000bUL,
+	 0x0007,
+	 9 );
+
+	fsapfs_test_file_system_btree_set_node(
+	 &( data[ 2 * 4096 ] ),
+	 0x00000002UL,
+	 0x0000000eUL,
+	 0x0001,
+	 9 );
+
+	for( leaf_node_index = 0;
+	     leaf_node_index < 9;
+	     leaf_node_index++ )
+	{
+		value_index            = leaf_node_index % 3;
+		file_system_identifier = ( (uint64_t) data_types[ leaf_node_index / 3 ] << 60 ) | 16;
+
+		/* The logical address of a file extent, otherwise a name of 5 characters with its size
+		 */
+		if( data_types[ leaf_node_index / 3 ] == LIBFSAPFS_FILE_SYSTEM_DATA_TYPE_FILE_EXTENT )
+		{
+			second_key_value = (uint64_t) value_index * 4096;
+		}
+		else
+		{
+			second_key_value = 0x0000656c69660006ULL | ( (uint64_t) ( '1' + value_index ) << 48 );
+		}
+		value_data = fsapfs_test_file_system_btree_set_node_entry(
+		              &( data[ 4096 ] ),
+		              leaf_node_index,
+		              (uint64_t) 1027 + leaf_node_index,
+		              1,
+		              16 );
+
+		value_data[ 8 ] = 3 + leaf_node_index;
+
+		value_data = fsapfs_test_file_system_btree_set_node_entry(
+		              &( data[ 2 * 4096 ] ),
+		              leaf_node_index,
+		              file_system_identifier,
+		              second_key_value,
+		              8 );
+
+		byte_stream_copy_from_uint64_little_endian(
+		 value_data,
+		 (uint64_t) 1027 + leaf_node_index );
+
+		fsapfs_test_file_system_btree_set_node(
+		 &( data[ ( 3 + leaf_node_index ) * 4096 ] ),
+		 0x00000003UL,
+		 0x0000000eUL,
+		 0x0002,
+		 1 );
+
+		switch( data_types[ leaf_node_index / 3 ] )
+		{
+			case LIBFSAPFS_FILE_SYSTEM_DATA_TYPE_EXTENDED_ATTRIBUTE:
+				value_data = fsapfs_test_file_system_btree_set_node_entry(
+				              &( data[ ( 3 + leaf_node_index ) * 4096 ] ),
+				              0,
+				              file_system_identifier,
+				              second_key_value,
+				              8 );
+
+				/* Flags, data size and data
+				 */
+				value_data[ 0 ] = 2;
+				value_data[ 2 ] = 4;
+				value_data[ 4 ] = value_index;
+				break;
+
+			case LIBFSAPFS_FILE_SYSTEM_DATA_TYPE_FILE_EXTENT:
+				value_data = fsapfs_test_file_system_btree_set_node_entry(
+				              &( data[ ( 3 + leaf_node_index ) * 4096 ] ),
+				              0,
+				              file_system_identifier,
+				              second_key_value,
+				              24 );
+
+				/* Data size of 4096 and physical block number
+				 */
+				value_data[ 1 ] = 0x10;
+				value_data[ 8 ] = 100 + value_index;
+				break;
+
+			default:
+				value_data = fsapfs_test_file_system_btree_set_node_entry(
+				              &( data[ ( 3 + leaf_node_index ) * 4096 ] ),
+				              0,
+				              file_system_identifier,
+				              second_key_value,
+				              18 );
+
+				/* File system identifier
+				 */
+				value_data[ 0 ] = 32 + value_index;
+				break;
+		}
+	}
+	result = fsapfs_test_open_file_io_handle(
+	          &file_io_handle,
+	          data,
+	          data_size,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "file_io_handle",
+	 file_io_handle );
+
+	result = libfsapfs_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->container_size = (size64_t) data_size;
+
+	result = libfsapfs_container_data_handle_initialize(
+	          &container_data_handle,
+	          io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfdata_vector_initialize(
+	          &data_block_vector,
+	          4096,
+	          (intptr_t *) container_data_handle,
+	          NULL,
+	          NULL,
+	          (int (*)(intptr_t *, intptr_t *, libfdata_vector_t *, libfdata_cache_t *, int, int, off64_t, size64_t, uint32_t, uint8_t, libcerror_error_t **)) &libfsapfs_container_data_handle_read_data_block,
+	          NULL,
+	          LIBFDATA_DATA_HANDLE_FLAG_NON_MANAGED,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfdata_vector_append_segment(
+	          data_block_vector,
+	          &element_index,
+	          0,
+	          0,
+	          (size64_t) data_size,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_object_map_btree_initialize(
+	          &object_map_btree,
+	          io_handle,
+	          data_block_vector,
+	          1,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_file_system_btree_initialize(
+	          &file_system_btree,
+	          io_handle,
+	          NULL,
+	          data_block_vector,
+	          object_map_btree,
+	          2,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Replace the node cache by one that can only contain 1 node
+	 */
+	result = libfcache_cache_free(
+	          &( file_system_btree->node_cache ),
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfcache_cache_initialize(
+	          &( file_system_btree->node_cache ),
+	          1,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libcdata_array_initialize(
+	          &values_array,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test regular cases
+	 */
+	switch( data_type )
+	{
+		case LIBFSAPFS_FILE_SYSTEM_DATA_TYPE_EXTENDED_ATTRIBUTE:
+			value_free_function = (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_attribute_values_free;
+
+			result = libfsapfs_file_system_btree_get_attributes(
+			          file_system_btree,
+			          file_io_handle,
+			          16,
+			          1,
+			          values_array,
+			          &error );
+			break;
+
+		case LIBFSAPFS_FILE_SYSTEM_DATA_TYPE_FILE_EXTENT:
+			value_free_function = (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_file_extent_free;
+
+			result = libfsapfs_file_system_btree_get_file_extents(
+			          file_system_btree,
+			          file_io_handle,
+			          16,
+			          1,
+			          values_array,
+			          &error );
+			break;
+
+		default:
+			value_free_function = (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_directory_record_free;
+
+			result = libfsapfs_file_system_btree_get_directory_entries(
+			          file_system_btree,
+			          file_io_handle,
+			          16,
+			          1,
+			          values_array,
+			          &error );
+			break;
+	}
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcdata_array_get_number_of_entries(
+	          values_array,
+	          &number_of_values,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "number_of_values",
+	 number_of_values,
+	 3 );
+
+	for( value_index = 0;
+	     value_index < 3;
+	     value_index++ )
+	{
+		result = libcdata_array_get_entry_by_index(
+		          values_array,
+		          (int) value_index,
+		          &value,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		switch( data_type )
+		{
+			case LIBFSAPFS_FILE_SYSTEM_DATA_TYPE_EXTENDED_ATTRIBUTE:
+				FSAPFS_TEST_ASSERT_EQUAL_UINT8(
+				 "name[ 4 ]",
+				 ( (libfsapfs_attribute_values_t *) value )->name[ 4 ],
+				 (uint8_t) ( '1' + value_index ) );
+				break;
+
+			case LIBFSAPFS_FILE_SYSTEM_DATA_TYPE_FILE_EXTENT:
+				FSAPFS_TEST_ASSERT_EQUAL_UINT64(
+				 "physical_block_number",
+				 ( (libfsapfs_file_extent_t *) value )->physical_block_number,
+				 (uint64_t) 100 + value_index );
+				break;
+
+			default:
+				FSAPFS_TEST_ASSERT_EQUAL_UINT64(
+				 "identifier",
+				 ( (libfsapfs_directory_record_t *) value )->identifier,
+				 (uint64_t) 32 + value_index );
+				break;
+		}
+	}
+	if( data_type == LIBFSAPFS_FILE_SYSTEM_DATA_TYPE_DIRECTORY_RECORD )
+	{
+		/* Test looking up a path of which only the first segment exists
+		 */
+		result = libfsapfs_file_system_btree_get_inode_by_utf8_path(
+		          file_system_btree,
+		          file_io_handle,
+		          16,
+		          utf8_path,
+		          11,
+		          1,
+		          &inode,
+		          &directory_record,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		FSAPFS_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		result = libfsapfs_file_system_btree_get_inode_by_utf16_path(
+		          file_system_btree,
+		          file_io_handle,
+		          16,
+		          utf16_path,
+		          11,
+		          1,
+		          &inode,
+		          &directory_record,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		FSAPFS_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+	}
+	/* Clean up
+	 */
+	result = libcdata_array_free(
+	          &values_array,
+	          value_free_function,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_file_system_btree_free(
+	          &file_system_btree,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_object_map_btree_free(
+	          &object_map_btree,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfdata_vector_free(
+	          &data_block_vector,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_container_data_handle_free(
+	          &container_data_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = fsapfs_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	memory_free(
+	 data );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( values_array != NULL )
+	{
+		libcdata_array_free(
+		 &values_array,
+		 value_free_function,
+		 NULL );
+	}
+	if( directory_record != NULL )
+	{
+		libfsapfs_directory_record_free(
+		 &directory_record,
+		 NULL );
+	}
+	if( inode != NULL )
+	{
+		libfsapfs_inode_free(
+		 &inode,
+		 NULL );
+	}
+	if( file_system_btree != NULL )
+	{
+		libfsapfs_file_system_btree_free(
+		 &file_system_btree,
+		 NULL );
+	}
+	if( object_map_btree != NULL )
+	{
+		libfsapfs_object_map_btree_free(
+		 &object_map_btree,
+		 NULL );
+	}
+	if( data_block_vector != NULL )
+	{
+		libfdata_vector_free(
+		 &data_block_vector,
+		 NULL );
+	}
+	if( container_data_handle != NULL )
+	{
+		libfsapfs_container_data_handle_free(
+		 &container_data_handle,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libfsapfs_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		fsapfs_test_close_file_io_handle(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( data != NULL )
+	{
+		memory_free(
+		 data );
+	}
+	return( 0 );
+}
+
+/* Tests the libfsapfs_file_system_btree_get_directory_entries function
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_file_system_btree_get_directory_entries(
+     void )
+{
+	return( fsapfs_test_file_system_btree_get_values_with_small_node_cache(
+	         LIBFSAPFS_FILE_SYSTEM_DATA_TYPE_DIRECTORY_RECORD ) );
+}
+
+/* Tests the libfsapfs_file_system_btree_get_attributes function
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_file_system_btree_get_attributes(
+     void )
+{
+	return( fsapfs_test_file_system_btree_get_values_with_small_node_cache(
+	         LIBFSAPFS_FILE_SYSTEM_DATA_TYPE_EXTENDED_ATTRIBUTE ) );
+}
+
+/* Tests the libfsapfs_file_system_btree_get_file_extents function
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_file_system_btree_get_file_extents(
+     void )
+{
+	return( fsapfs_test_file_system_btree_get_values_with_small_node_cache(
+	         LIBFSAPFS_FILE_SYSTEM_DATA_TYPE_FILE_EXTENT ) );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -596,11 +1316,19 @@ int main(
 
 /* TODO add tests for libfsapfs_file_system_btree_get_directory_record_from_node_by_utf16_name */
 
-/* TODO add tests for libfsapfs_file_system_btree_get_directory_entries */
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_file_system_btree_get_directory_entries",
+	 fsapfs_test_file_system_btree_get_directory_entries );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_file_system_btree_get_attributes",
+	 fsapfs_test_file_system_btree_get_attributes );
 
 /* TODO add tests for libfsapfs_file_system_btree_get_directory_entries_from_node */
 
-/* TODO add tests for libfsapfs_file_system_btree_get_file_extents */
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_file_system_btree_get_file_extents",
+	 fsapfs_test_file_system_btree_get_file_extents );
 
 /* TODO add tests for libfsapfs_file_system_btree_get_file_extents_from_node */
 

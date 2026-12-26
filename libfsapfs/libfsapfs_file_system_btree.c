@@ -2989,6 +2989,7 @@ int libfsapfs_file_system_btree_get_directory_entries_from_branch_node(
 	libfsapfs_btree_entry_t *entry          = NULL;
 	libfsapfs_btree_entry_t *previous_entry = NULL;
 	libfsapfs_btree_node_t *sub_node        = NULL;
+	uint64_t *sub_node_block_numbers        = NULL;
 	static char *function                   = "libfsapfs_file_system_btree_get_directory_entries_from_branch_node";
 	uint64_t file_system_identifier         = 0;
 	uint64_t sub_node_block_number          = 0;
@@ -2997,7 +2998,9 @@ int libfsapfs_file_system_btree_get_directory_entries_from_branch_node(
 	int found_directory_entry               = 0;
 	int is_leaf_node                        = 0;
 	int number_of_entries                   = 0;
+	int number_of_sub_nodes                 = 0;
 	int result                              = 0;
+	int sub_node_index                      = 0;
 
 	if( file_system_btree == NULL )
 	{
@@ -3079,6 +3082,23 @@ int libfsapfs_file_system_btree_get_directory_entries_from_branch_node(
 		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
 		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
 		 "%s: unable to retrieve number of entries from B-tree node.",
+		 function );
+
+		goto on_error;
+	}
+	/* The sub nodes are read after the block numbers of all the sub nodes have been
+	 * determined, since reading a sub node can remove this node from the node cache
+	 */
+	sub_node_block_numbers = (uint64_t *) memory_allocate(
+	                                       sizeof( uint64_t ) * number_of_entries );
+
+	if( sub_node_block_numbers == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_MEMORY,
+		 LIBCERROR_MEMORY_ERROR_INSUFFICIENT,
+		 "%s: unable to create sub node block numbers.",
 		 function );
 
 		goto on_error;
@@ -3174,7 +3194,7 @@ int libfsapfs_file_system_btree_get_directory_entries_from_branch_node(
 			     file_io_handle,
 			     previous_entry,
 			     transaction_identifier,
-			     &sub_node_block_number,
+			     &( sub_node_block_numbers[ number_of_sub_nodes ] ),
 			     error ) != 1 )
 			{
 				libcerror_error_set(
@@ -3186,76 +3206,7 @@ int libfsapfs_file_system_btree_get_directory_entries_from_branch_node(
 
 				goto on_error;
 			}
-			if( libfsapfs_file_system_btree_get_sub_node(
-			     file_system_btree,
-			     file_io_handle,
-			     sub_node_block_number,
-			     &sub_node,
-			     error ) != 1 )
-			{
-				libcerror_error_set(
-				 error,
-				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-				 "%s: unable to retrieve B-tree sub node from block: %" PRIu64 ".",
-				 function,
-				 sub_node_block_number );
-
-				goto on_error;
-			}
-			is_leaf_node = libfsapfs_btree_node_is_leaf_node(
-			                sub_node,
-			                error );
-
-			if( is_leaf_node == -1 )
-			{
-				libcerror_error_set(
-				 error,
-				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-				 "%s: unable to determine if B-tree sub node is a leaf node.",
-				 function );
-
-				goto on_error;
-			}
-			if( is_leaf_node != 0 )
-			{
-				result = libfsapfs_file_system_btree_get_directory_entries_from_leaf_node(
-				          file_system_btree,
-				          sub_node,
-				          parent_identifier,
-				          directory_entries,
-				          error );
-			}
-			else
-			{
-				result = libfsapfs_file_system_btree_get_directory_entries_from_branch_node(
-				          file_system_btree,
-				          file_io_handle,
-				          sub_node,
-				          parent_identifier,
-				          transaction_identifier,
-				          directory_entries,
-				          recursion_depth + 1,
-				          error );
-			}
-			if( result == -1 )
-			{
-				libcerror_error_set(
-				 error,
-				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-				 "%s: unable to retrieve directory entries: %" PRIu64 " from file system B-tree sub node.",
-				 function,
-				 parent_identifier );
-
-				goto on_error;
-			}
-			else if( result != 0 )
-			{
-				found_directory_entry = 1;
-			}
-			sub_node = NULL;
+			number_of_sub_nodes++;
 		}
 		previous_entry = entry;
 	}
@@ -3264,7 +3215,7 @@ int libfsapfs_file_system_btree_get_directory_entries_from_branch_node(
 	     file_io_handle,
 	     previous_entry,
 	     transaction_identifier,
-	     &sub_node_block_number,
+	     &( sub_node_block_numbers[ number_of_sub_nodes ] ),
 	     error ) != 1 )
 	{
 		libcerror_error_set(
@@ -3276,78 +3227,95 @@ int libfsapfs_file_system_btree_get_directory_entries_from_branch_node(
 
 		goto on_error;
 	}
-	if( libfsapfs_file_system_btree_get_sub_node(
-	     file_system_btree,
-	     file_io_handle,
-	     sub_node_block_number,
-	     &sub_node,
-	     error ) != 1 )
-	{
-		libcerror_error_set(
-		 error,
-		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-		 "%s: unable to retrieve B-tree sub node from block: %" PRIu64 ".",
-		 function,
-		 sub_node_block_number );
+	number_of_sub_nodes++;
 
-		goto on_error;
-	}
-	is_leaf_node = libfsapfs_btree_node_is_leaf_node(
-	                sub_node,
-	                error );
+	for( sub_node_index = 0;
+	     sub_node_index < number_of_sub_nodes;
+	     sub_node_index++ )
+	{
+		sub_node_block_number = sub_node_block_numbers[ sub_node_index ];
 
-	if( is_leaf_node == -1 )
-	{
-		libcerror_error_set(
-		 error,
-		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-		 "%s: unable to determine if B-tree sub node is a leaf node.",
-		 function );
+		if( libfsapfs_file_system_btree_get_sub_node(
+		     file_system_btree,
+		     file_io_handle,
+		     sub_node_block_number,
+		     &sub_node,
+		     error ) != 1 )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+			 "%s: unable to retrieve B-tree sub node from block: %" PRIu64 ".",
+			 function,
+			 sub_node_block_number );
 
-		goto on_error;
-	}
-	if( is_leaf_node != 0 )
-	{
-		result = libfsapfs_file_system_btree_get_directory_entries_from_leaf_node(
-		          file_system_btree,
-		          sub_node,
-		          parent_identifier,
-		          directory_entries,
-		          error );
-	}
-	else
-	{
-		result = libfsapfs_file_system_btree_get_directory_entries_from_branch_node(
-		          file_system_btree,
-		          file_io_handle,
-		          sub_node,
-		          parent_identifier,
-		          transaction_identifier,
-		          directory_entries,
-		          recursion_depth + 1,
-		          error );
-	}
-	if( result == -1 )
-	{
-		libcerror_error_set(
-		 error,
-		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-		 "%s: unable to retrieve directory entries: %" PRIu64 " from file system B-tree sub node.",
-		 function,
-		 parent_identifier );
+			goto on_error;
+		}
+		is_leaf_node = libfsapfs_btree_node_is_leaf_node(
+		                sub_node,
+		                error );
 
-		goto on_error;
+		if( is_leaf_node == -1 )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+			 "%s: unable to determine if B-tree sub node is a leaf node.",
+			 function );
+
+			goto on_error;
+		}
+		if( is_leaf_node != 0 )
+		{
+			result = libfsapfs_file_system_btree_get_directory_entries_from_leaf_node(
+			          file_system_btree,
+			          sub_node,
+			          parent_identifier,
+			          directory_entries,
+			          error );
+		}
+		else
+		{
+			result = libfsapfs_file_system_btree_get_directory_entries_from_branch_node(
+			          file_system_btree,
+			          file_io_handle,
+			          sub_node,
+			          parent_identifier,
+			          transaction_identifier,
+			          directory_entries,
+			          recursion_depth + 1,
+			          error );
+		}
+		if( result == -1 )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+			 "%s: unable to retrieve directory entries: %" PRIu64 " from file system B-tree sub node.",
+			 function,
+			 parent_identifier );
+
+			goto on_error;
+		}
+		else if( result != 0 )
+		{
+			found_directory_entry = 1;
+		}
 	}
-	else if( result != 0 )
-	{
-		found_directory_entry = 1;
-	}
+	memory_free(
+	 sub_node_block_numbers );
+
 	return( found_directory_entry );
 
 on_error:
+	if( sub_node_block_numbers != NULL )
+	{
+		memory_free(
+		 sub_node_block_numbers );
+	}
 	libcdata_array_empty(
 	 directory_entries,
 	 (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_directory_record_free,
@@ -3807,6 +3775,7 @@ int libfsapfs_file_system_btree_get_attributes_from_branch_node(
 	libfsapfs_btree_entry_t *entry          = NULL;
 	libfsapfs_btree_entry_t *previous_entry = NULL;
 	libfsapfs_btree_node_t *sub_node        = NULL;
+	uint64_t *sub_node_block_numbers        = NULL;
 	static char *function                   = "libfsapfs_file_system_btree_get_attributes_from_branch_node";
 	uint64_t file_system_identifier         = 0;
 	uint64_t sub_node_block_number          = 0;
@@ -3815,7 +3784,9 @@ int libfsapfs_file_system_btree_get_attributes_from_branch_node(
 	int found_attribute                     = 0;
 	int is_leaf_node                        = 0;
 	int number_of_entries                   = 0;
+	int number_of_sub_nodes                 = 0;
 	int result                              = 0;
+	int sub_node_index                      = 0;
 
 	if( file_system_btree == NULL )
 	{
@@ -3897,6 +3868,23 @@ int libfsapfs_file_system_btree_get_attributes_from_branch_node(
 		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
 		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
 		 "%s: unable to retrieve number of entries from B-tree node.",
+		 function );
+
+		goto on_error;
+	}
+	/* The sub nodes are read after the block numbers of all the sub nodes have been
+	 * determined, since reading a sub node can remove this node from the node cache
+	 */
+	sub_node_block_numbers = (uint64_t *) memory_allocate(
+	                                       sizeof( uint64_t ) * number_of_entries );
+
+	if( sub_node_block_numbers == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_MEMORY,
+		 LIBCERROR_MEMORY_ERROR_INSUFFICIENT,
+		 "%s: unable to create sub node block numbers.",
 		 function );
 
 		goto on_error;
@@ -3992,7 +3980,7 @@ int libfsapfs_file_system_btree_get_attributes_from_branch_node(
 			     file_io_handle,
 			     previous_entry,
 			     transaction_identifier,
-			     &sub_node_block_number,
+			     &( sub_node_block_numbers[ number_of_sub_nodes ] ),
 			     error ) != 1 )
 			{
 				libcerror_error_set(
@@ -4004,76 +3992,7 @@ int libfsapfs_file_system_btree_get_attributes_from_branch_node(
 
 				goto on_error;
 			}
-			if( libfsapfs_file_system_btree_get_sub_node(
-			     file_system_btree,
-			     file_io_handle,
-			     sub_node_block_number,
-			     &sub_node,
-			     error ) != 1 )
-			{
-				libcerror_error_set(
-				 error,
-				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-				 "%s: unable to retrieve B-tree sub node from block: %" PRIu64 ".",
-				 function,
-				 sub_node_block_number );
-
-				goto on_error;
-			}
-			is_leaf_node = libfsapfs_btree_node_is_leaf_node(
-			                sub_node,
-			                error );
-
-			if( is_leaf_node == -1 )
-			{
-				libcerror_error_set(
-				 error,
-				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-				 "%s: unable to determine if B-tree sub node is a leaf node.",
-				 function );
-
-				goto on_error;
-			}
-			if( is_leaf_node != 0 )
-			{
-				result = libfsapfs_file_system_btree_get_attributes_from_leaf_node(
-				          file_system_btree,
-				          sub_node,
-				          identifier,
-				          extended_attributes_array,
-				          error );
-			}
-			else
-			{
-				result = libfsapfs_file_system_btree_get_attributes_from_branch_node(
-				          file_system_btree,
-				          file_io_handle,
-				          sub_node,
-				          identifier,
-				          transaction_identifier,
-				          extended_attributes_array,
-				          recursion_depth + 1,
-				          error );
-			}
-			if( result == -1 )
-			{
-				libcerror_error_set(
-				 error,
-				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-				 "%s: unable to retrieve attributes: %" PRIu64 " from file system B-tree sub node.",
-				 function,
-				 identifier );
-
-				goto on_error;
-			}
-			else if( result != 0 )
-			{
-				found_attribute = 1;
-			}
-			sub_node = NULL;
+			number_of_sub_nodes++;
 		}
 		previous_entry = entry;
 	}
@@ -4082,7 +4001,7 @@ int libfsapfs_file_system_btree_get_attributes_from_branch_node(
 	     file_io_handle,
 	     previous_entry,
 	     transaction_identifier,
-	     &sub_node_block_number,
+	     &( sub_node_block_numbers[ number_of_sub_nodes ] ),
 	     error ) != 1 )
 	{
 		libcerror_error_set(
@@ -4094,78 +4013,95 @@ int libfsapfs_file_system_btree_get_attributes_from_branch_node(
 
 		goto on_error;
 	}
-	if( libfsapfs_file_system_btree_get_sub_node(
-	     file_system_btree,
-	     file_io_handle,
-	     sub_node_block_number,
-	     &sub_node,
-	     error ) != 1 )
-	{
-		libcerror_error_set(
-		 error,
-		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-		 "%s: unable to retrieve B-tree sub node from block: %" PRIu64 ".",
-		 function,
-		 sub_node_block_number );
+	number_of_sub_nodes++;
 
-		goto on_error;
-	}
-	is_leaf_node = libfsapfs_btree_node_is_leaf_node(
-	                sub_node,
-	                error );
+	for( sub_node_index = 0;
+	     sub_node_index < number_of_sub_nodes;
+	     sub_node_index++ )
+	{
+		sub_node_block_number = sub_node_block_numbers[ sub_node_index ];
 
-	if( is_leaf_node == -1 )
-	{
-		libcerror_error_set(
-		 error,
-		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-		 "%s: unable to determine if B-tree sub node is a leaf node.",
-		 function );
+		if( libfsapfs_file_system_btree_get_sub_node(
+		     file_system_btree,
+		     file_io_handle,
+		     sub_node_block_number,
+		     &sub_node,
+		     error ) != 1 )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+			 "%s: unable to retrieve B-tree sub node from block: %" PRIu64 ".",
+			 function,
+			 sub_node_block_number );
 
-		goto on_error;
-	}
-	if( is_leaf_node != 0 )
-	{
-		result = libfsapfs_file_system_btree_get_attributes_from_leaf_node(
-		          file_system_btree,
-		          sub_node,
-		          identifier,
-		          extended_attributes_array,
-		          error );
-	}
-	else
-	{
-		result = libfsapfs_file_system_btree_get_attributes_from_branch_node(
-		          file_system_btree,
-		          file_io_handle,
-		          sub_node,
-		          identifier,
-		          transaction_identifier,
-		          extended_attributes_array,
-		          recursion_depth + 1,
-		          error );
-	}
-	if( result == -1 )
-	{
-		libcerror_error_set(
-		 error,
-		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-		 "%s: unable to retrieve attributes: %" PRIu64 " from file system B-tree sub node.",
-		 function,
-		 identifier );
+			goto on_error;
+		}
+		is_leaf_node = libfsapfs_btree_node_is_leaf_node(
+		                sub_node,
+		                error );
 
-		goto on_error;
+		if( is_leaf_node == -1 )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+			 "%s: unable to determine if B-tree sub node is a leaf node.",
+			 function );
+
+			goto on_error;
+		}
+		if( is_leaf_node != 0 )
+		{
+			result = libfsapfs_file_system_btree_get_attributes_from_leaf_node(
+			          file_system_btree,
+			          sub_node,
+			          identifier,
+			          extended_attributes_array,
+			          error );
+		}
+		else
+		{
+			result = libfsapfs_file_system_btree_get_attributes_from_branch_node(
+			          file_system_btree,
+			          file_io_handle,
+			          sub_node,
+			          identifier,
+			          transaction_identifier,
+			          extended_attributes_array,
+			          recursion_depth + 1,
+			          error );
+		}
+		if( result == -1 )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+			 "%s: unable to retrieve attributes: %" PRIu64 " from file system B-tree sub node.",
+			 function,
+			 identifier );
+
+			goto on_error;
+		}
+		else if( result != 0 )
+		{
+			found_attribute = 1;
+		}
 	}
-	else if( result != 0 )
-	{
-		found_attribute = 1;
-	}
+	memory_free(
+	 sub_node_block_numbers );
+
 	return( found_attribute );
 
 on_error:
+	if( sub_node_block_numbers != NULL )
+	{
+		memory_free(
+		 sub_node_block_numbers );
+	}
 	libcdata_array_empty(
 	 extended_attributes_array,
 	 (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_attribute_values_free,
@@ -4614,6 +4550,7 @@ int libfsapfs_file_system_btree_get_file_extents_from_branch_node(
 	libfsapfs_btree_entry_t *entry          = NULL;
 	libfsapfs_btree_entry_t *previous_entry = NULL;
 	libfsapfs_btree_node_t *sub_node        = NULL;
+	uint64_t *sub_node_block_numbers        = NULL;
 	static char *function                   = "libfsapfs_file_system_btree_get_file_extents_from_branch_node";
 	uint64_t file_extent_logical_address    = 0;
 	uint64_t file_system_identifier         = 0;
@@ -4623,7 +4560,9 @@ int libfsapfs_file_system_btree_get_file_extents_from_branch_node(
 	int found_file_extent                   = 0;
 	int is_leaf_node                        = 0;
 	int number_of_entries                   = 0;
+	int number_of_sub_nodes                 = 0;
 	int result                              = 0;
+	int sub_node_index                      = 0;
 
 	if( file_system_btree == NULL )
 	{
@@ -4705,6 +4644,23 @@ int libfsapfs_file_system_btree_get_file_extents_from_branch_node(
 		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
 		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
 		 "%s: unable to retrieve number of entries from B-tree node.",
+		 function );
+
+		goto on_error;
+	}
+	/* The sub nodes are read after the block numbers of all the sub nodes have been
+	 * determined, since reading a sub node can remove this node from the node cache
+	 */
+	sub_node_block_numbers = (uint64_t *) memory_allocate(
+	                                       sizeof( uint64_t ) * number_of_entries );
+
+	if( sub_node_block_numbers == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_MEMORY,
+		 LIBCERROR_MEMORY_ERROR_INSUFFICIENT,
+		 "%s: unable to create sub node block numbers.",
 		 function );
 
 		goto on_error;
@@ -4824,7 +4780,7 @@ int libfsapfs_file_system_btree_get_file_extents_from_branch_node(
 			     file_io_handle,
 			     previous_entry,
 			     transaction_identifier,
-			     &sub_node_block_number,
+			     &( sub_node_block_numbers[ number_of_sub_nodes ] ),
 			     error ) != 1 )
 			{
 				libcerror_error_set(
@@ -4836,76 +4792,7 @@ int libfsapfs_file_system_btree_get_file_extents_from_branch_node(
 
 				goto on_error;
 			}
-			if( libfsapfs_file_system_btree_get_sub_node(
-			     file_system_btree,
-			     file_io_handle,
-			     sub_node_block_number,
-			     &sub_node,
-			     error ) != 1 )
-			{
-				libcerror_error_set(
-				 error,
-				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-				 "%s: unable to retrieve B-tree sub node from block: %" PRIu64 ".",
-				 function,
-				 sub_node_block_number );
-
-				goto on_error;
-			}
-			is_leaf_node = libfsapfs_btree_node_is_leaf_node(
-			                sub_node,
-			                error );
-
-			if( is_leaf_node == -1 )
-			{
-				libcerror_error_set(
-				 error,
-				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-				 "%s: unable to determine if B-tree sub node is a leaf node.",
-				 function );
-
-				goto on_error;
-			}
-			if( is_leaf_node != 0 )
-			{
-				result = libfsapfs_file_system_btree_get_file_extents_from_leaf_node(
-				          file_system_btree,
-				          sub_node,
-				          identifier,
-				          file_extents,
-				          error );
-			}
-			else
-			{
-				result = libfsapfs_file_system_btree_get_file_extents_from_branch_node(
-				          file_system_btree,
-				          file_io_handle,
-				          sub_node,
-				          identifier,
-				          transaction_identifier,
-				          file_extents,
-				          recursion_depth + 1,
-				          error );
-			}
-			if( result == -1 )
-			{
-				libcerror_error_set(
-				 error,
-				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-				 "%s: unable to retrieve file extents: %" PRIu64 " from file system B-tree sub node.",
-				 function,
-				 identifier );
-
-				goto on_error;
-			}
-			else if( result != 0 )
-			{
-				found_file_extent = 1;
-			}
-			sub_node = NULL;
+			number_of_sub_nodes++;
 		}
 		previous_entry = entry;
 	}
@@ -4916,7 +4803,7 @@ int libfsapfs_file_system_btree_get_file_extents_from_branch_node(
 	     file_io_handle,
 	     previous_entry,
 	     transaction_identifier,
-	     &sub_node_block_number,
+	     &( sub_node_block_numbers[ number_of_sub_nodes ] ),
 	     error ) != 1 )
 	{
 		libcerror_error_set(
@@ -4928,78 +4815,95 @@ int libfsapfs_file_system_btree_get_file_extents_from_branch_node(
 
 		goto on_error;
 	}
-	if( libfsapfs_file_system_btree_get_sub_node(
-	     file_system_btree,
-	     file_io_handle,
-	     sub_node_block_number,
-	     &sub_node,
-	     error ) != 1 )
-	{
-		libcerror_error_set(
-		 error,
-		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-		 "%s: unable to retrieve B-tree sub node from block: %" PRIu64 ".",
-		 function,
-		 sub_node_block_number );
+	number_of_sub_nodes++;
 
-		goto on_error;
-	}
-	is_leaf_node = libfsapfs_btree_node_is_leaf_node(
-	                sub_node,
-	                error );
+	for( sub_node_index = 0;
+	     sub_node_index < number_of_sub_nodes;
+	     sub_node_index++ )
+	{
+		sub_node_block_number = sub_node_block_numbers[ sub_node_index ];
 
-	if( is_leaf_node == -1 )
-	{
-		libcerror_error_set(
-		 error,
-		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-		 "%s: unable to determine if B-tree sub node is a leaf node.",
-		 function );
+		if( libfsapfs_file_system_btree_get_sub_node(
+		     file_system_btree,
+		     file_io_handle,
+		     sub_node_block_number,
+		     &sub_node,
+		     error ) != 1 )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+			 "%s: unable to retrieve B-tree sub node from block: %" PRIu64 ".",
+			 function,
+			 sub_node_block_number );
 
-		goto on_error;
-	}
-	if( is_leaf_node != 0 )
-	{
-		result = libfsapfs_file_system_btree_get_file_extents_from_leaf_node(
-		          file_system_btree,
-		          sub_node,
-		          identifier,
-		          file_extents,
-		          error );
-	}
-	else
-	{
-		result = libfsapfs_file_system_btree_get_file_extents_from_branch_node(
-		          file_system_btree,
-		          file_io_handle,
-		          sub_node,
-		          identifier,
-		          transaction_identifier,
-		          file_extents,
-		          recursion_depth + 1,
-		          error );
-	}
-	if( result == -1 )
-	{
-		libcerror_error_set(
-		 error,
-		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-		 "%s: unable to retrieve file extents: %" PRIu64 " from file system B-tree sub node.",
-		 function,
-		 identifier );
+			goto on_error;
+		}
+		is_leaf_node = libfsapfs_btree_node_is_leaf_node(
+		                sub_node,
+		                error );
 
-		goto on_error;
+		if( is_leaf_node == -1 )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+			 "%s: unable to determine if B-tree sub node is a leaf node.",
+			 function );
+
+			goto on_error;
+		}
+		if( is_leaf_node != 0 )
+		{
+			result = libfsapfs_file_system_btree_get_file_extents_from_leaf_node(
+			          file_system_btree,
+			          sub_node,
+			          identifier,
+			          file_extents,
+			          error );
+		}
+		else
+		{
+			result = libfsapfs_file_system_btree_get_file_extents_from_branch_node(
+			          file_system_btree,
+			          file_io_handle,
+			          sub_node,
+			          identifier,
+			          transaction_identifier,
+			          file_extents,
+			          recursion_depth + 1,
+			          error );
+		}
+		if( result == -1 )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+			 "%s: unable to retrieve file extents: %" PRIu64 " from file system B-tree sub node.",
+			 function,
+			 identifier );
+
+			goto on_error;
+		}
+		else if( result != 0 )
+		{
+			found_file_extent = 1;
+		}
 	}
-	else if( result != 0 )
-	{
-		found_file_extent = 1;
-	}
+	memory_free(
+	 sub_node_block_numbers );
+
 	return( found_file_extent );
 
 on_error:
+	if( sub_node_block_numbers != NULL )
+	{
+		memory_free(
+		 sub_node_block_numbers );
+	}
 	libcdata_array_empty(
 	 file_extents,
 	 (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_file_extent_free,
@@ -5884,6 +5788,24 @@ int libfsapfs_file_system_btree_get_inode_by_utf8_path(
 					goto on_error;
 				}
 			}
+			/* Looking up the previous path segment can have removed the root node from the node cache
+			 */
+			if( libfsapfs_file_system_btree_get_root_node(
+			     file_system_btree,
+			     file_io_handle,
+			     file_system_btree->root_node_block_number,
+			     &root_node,
+			     error ) != 1 )
+			{
+				libcerror_error_set(
+				 error,
+				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+				 "%s: unable to retrieve B-tree root node.",
+				 function );
+
+				goto on_error;
+			}
 			if( is_leaf_node != 0 )
 			{
 				result = libfsapfs_file_system_btree_get_directory_record_from_leaf_node_by_utf8_name(
@@ -6600,6 +6522,24 @@ int libfsapfs_file_system_btree_get_inode_by_utf16_path(
 
 					goto on_error;
 				}
+			}
+			/* Looking up the previous path segment can have removed the root node from the node cache
+			 */
+			if( libfsapfs_file_system_btree_get_root_node(
+			     file_system_btree,
+			     file_io_handle,
+			     file_system_btree->root_node_block_number,
+			     &root_node,
+			     error ) != 1 )
+			{
+				libcerror_error_set(
+				 error,
+				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+				 "%s: unable to retrieve B-tree root node.",
+				 function );
+
+				goto on_error;
 			}
 			if( is_leaf_node != 0 )
 			{
