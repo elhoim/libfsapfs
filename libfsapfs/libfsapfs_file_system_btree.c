@@ -2002,29 +2002,29 @@ int libfsapfs_file_system_btree_get_directory_record_from_branch_node_by_utf8_na
 	if( is_leaf_node != 0 )
 	{
 		result = libfsapfs_file_system_btree_get_directory_record_from_leaf_node_by_utf8_name(
-			  file_system_btree,
-			  sub_node,
-			  parent_identifier,
-			  utf8_string,
-			  utf8_string_length,
-			  name_hash,
-			  directory_record,
-			  error );
+		          file_system_btree,
+		          sub_node,
+		          parent_identifier,
+		          utf8_string,
+		          utf8_string_length,
+		          name_hash,
+		          directory_record,
+		          error );
 	}
 	else
 	{
 		result = libfsapfs_file_system_btree_get_directory_record_from_branch_node_by_utf8_name(
-			  file_system_btree,
-			  file_io_handle,
-			  sub_node,
-			  parent_identifier,
-			  utf8_string,
-			  utf8_string_length,
-			  name_hash,
-			  transaction_identifier,
-			  directory_record,
-			  recursion_depth + 1,
-			  error );
+		          file_system_btree,
+		          file_io_handle,
+		          sub_node,
+		          parent_identifier,
+		          utf8_string,
+		          utf8_string_length,
+		          name_hash,
+		          transaction_identifier,
+		          directory_record,
+		          recursion_depth + 1,
+		          error );
 	}
 	if( result == -1 )
 	{
@@ -2659,29 +2659,29 @@ int libfsapfs_file_system_btree_get_directory_record_from_branch_node_by_utf16_n
 	if( is_leaf_node != 0 )
 	{
 		result = libfsapfs_file_system_btree_get_directory_record_from_leaf_node_by_utf16_name(
-			  file_system_btree,
-			  sub_node,
-			  parent_identifier,
-			  utf16_string,
-			  utf16_string_length,
-			  name_hash,
-			  directory_record,
-			  error );
+		          file_system_btree,
+		          sub_node,
+		          parent_identifier,
+		          utf16_string,
+		          utf16_string_length,
+		          name_hash,
+		          directory_record,
+		          error );
 	}
 	else
 	{
 		result = libfsapfs_file_system_btree_get_directory_record_from_branch_node_by_utf16_name(
-			  file_system_btree,
-			  file_io_handle,
-			  sub_node,
-			  parent_identifier,
-			  utf16_string,
-			  utf16_string_length,
-			  name_hash,
-			  transaction_identifier,
-			  directory_record,
-			  recursion_depth + 1,
-			  error );
+		          file_system_btree,
+		          file_io_handle,
+		          sub_node,
+		          parent_identifier,
+		          utf16_string,
+		          utf16_string_length,
+		          name_hash,
+		          transaction_identifier,
+		          directory_record,
+		          recursion_depth + 1,
+		          error );
 	}
 	if( result == -1 )
 	{
@@ -5397,29 +5397,29 @@ int libfsapfs_file_system_btree_get_inode_by_utf8_name(
 	if( is_leaf_node != 0 )
 	{
 		result = libfsapfs_file_system_btree_get_directory_record_from_leaf_node_by_utf8_name(
-			  file_system_btree,
-			  root_node,
-			  parent_identifier,
-			  utf8_string,
-			  utf8_string_length,
-			  name_hash,
-			  directory_record,
-			  error );
+		          file_system_btree,
+		          root_node,
+		          parent_identifier,
+		          utf8_string,
+		          utf8_string_length,
+		          name_hash,
+		          directory_record,
+		          error );
 	}
 	else
 	{
 		result = libfsapfs_file_system_btree_get_directory_record_from_branch_node_by_utf8_name(
-			  file_system_btree,
-			  file_io_handle,
-			  root_node,
-			  parent_identifier,
-			  utf8_string,
-			  utf8_string_length,
-			  name_hash,
-			  transaction_identifier,
-			  directory_record,
-			  0,
-			  error );
+		          file_system_btree,
+		          file_io_handle,
+		          root_node,
+		          parent_identifier,
+		          utf8_string,
+		          utf8_string_length,
+		          name_hash,
+		          transaction_identifier,
+		          directory_record,
+		          0,
+		          error );
 	}
 	if( result == -1 )
 	{
@@ -5463,7 +5463,7 @@ int libfsapfs_file_system_btree_get_inode_by_utf8_name(
 		          &btree_entry,
 		          error );
 
-		if( result != 0 )
+		if( result != 1 )
 		{
 			libcerror_error_set(
 			 error,
@@ -5717,151 +5717,154 @@ int libfsapfs_file_system_btree_get_inode_by_utf8_path(
 	{
 		result = 1;
 	}
-	else while( utf8_string_index < utf8_string_length )
+	else
 	{
-		utf8_string_segment        = &( utf8_string[ utf8_string_index ] );
-		utf8_string_segment_length = utf8_string_index;
-
 		while( utf8_string_index < utf8_string_length )
 		{
-			if( libuna_unicode_character_copy_from_utf8(
-			     &unicode_character,
-			     utf8_string,
-			     utf8_string_length,
-			     &utf8_string_index,
-			     error ) != 1 )
-			{
-				libcerror_error_set(
-				 error,
-				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-				 LIBCERROR_RUNTIME_ERROR_COPY_FAILED,
-				 "%s: unable to copy UTF-8 string to Unicode character.",
-				 function );
+			utf8_string_segment        = &( utf8_string[ utf8_string_index ] );
+			utf8_string_segment_length = utf8_string_index;
 
-				goto on_error;
-			}
-			if( ( unicode_character == (libuna_unicode_character_t) LIBFSAPFS_SEPARATOR )
-			 || ( unicode_character == 0 ) )
+			while( utf8_string_index < utf8_string_length )
 			{
-				utf8_string_segment_length += 1;
-
-				break;
-			}
-		}
-		utf8_string_segment_length = utf8_string_index - utf8_string_segment_length;
-
-		if( utf8_string_segment_length == 0 )
-		{
-			result = 0;
-		}
-		else
-		{
-			if( libfsapfs_name_hash_calculate_from_utf8_string(
-			     &name_hash,
-			     utf8_string_segment,
-			     utf8_string_segment_length,
-			     file_system_btree->use_case_folding,
-			     error ) != 1 )
-			{
-				libcerror_error_set(
-				 error,
-				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-				 "%s: unable to determine name hash.",
-				 function );
-
-				goto on_error;
-			}
-			if( safe_directory_record != NULL )
-			{
-				if( libfsapfs_directory_record_free(
-				     &safe_directory_record,
+				if( libuna_unicode_character_copy_from_utf8(
+				     &unicode_character,
+				     utf8_string,
+				     utf8_string_length,
+				     &utf8_string_index,
 				     error ) != 1 )
 				{
 					libcerror_error_set(
 					 error,
 					 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-					 LIBCERROR_RUNTIME_ERROR_FINALIZE_FAILED,
-					 "%s: unable to free directory record.",
+					 LIBCERROR_RUNTIME_ERROR_COPY_FAILED,
+					 "%s: unable to copy UTF-8 string to Unicode character.",
 					 function );
 
 					goto on_error;
 				}
+				if( ( unicode_character == (libuna_unicode_character_t) LIBFSAPFS_SEPARATOR )
+				 || ( unicode_character == 0 ) )
+				{
+					utf8_string_segment_length += 1;
+
+					break;
+				}
 			}
-			/* Looking up the previous path segment can have removed the root node from the node cache
-			 */
-			if( libfsapfs_file_system_btree_get_root_node(
-			     file_system_btree,
-			     file_io_handle,
-			     file_system_btree->root_node_block_number,
-			     &root_node,
+			utf8_string_segment_length = utf8_string_index - utf8_string_segment_length;
+
+			if( utf8_string_segment_length == 0 )
+			{
+				result = 0;
+			}
+			else
+			{
+				if( libfsapfs_name_hash_calculate_from_utf8_string(
+				     &name_hash,
+				     utf8_string_segment,
+				     utf8_string_segment_length,
+				     file_system_btree->use_case_folding,
+				     error ) != 1 )
+				{
+					libcerror_error_set(
+					 error,
+					 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+					 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+					 "%s: unable to determine name hash.",
+					 function );
+
+					goto on_error;
+				}
+				if( safe_directory_record != NULL )
+				{
+					if( libfsapfs_directory_record_free(
+					     &safe_directory_record,
+					     error ) != 1 )
+					{
+						libcerror_error_set(
+						 error,
+						 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+						 LIBCERROR_RUNTIME_ERROR_FINALIZE_FAILED,
+						 "%s: unable to free directory record.",
+						 function );
+
+						goto on_error;
+					}
+				}
+				/* Looking up the previous path segment can have removed the root node from the node cache
+				 */
+				if( libfsapfs_file_system_btree_get_root_node(
+				     file_system_btree,
+				     file_io_handle,
+				     file_system_btree->root_node_block_number,
+				     &root_node,
+				     error ) != 1 )
+				{
+					libcerror_error_set(
+					 error,
+					 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+					 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+					 "%s: unable to retrieve B-tree root node.",
+					 function );
+
+					goto on_error;
+				}
+				if( is_leaf_node != 0 )
+				{
+					result = libfsapfs_file_system_btree_get_directory_record_from_leaf_node_by_utf8_name(
+					          file_system_btree,
+					          root_node,
+					          lookup_identifier,
+					          utf8_string_segment,
+					          utf8_string_segment_length,
+					          name_hash,
+					          &safe_directory_record,
+					          error );
+				}
+				else
+				{
+					result = libfsapfs_file_system_btree_get_directory_record_from_branch_node_by_utf8_name(
+					          file_system_btree,
+					          file_io_handle,
+					          root_node,
+					          lookup_identifier,
+					          utf8_string_segment,
+					          utf8_string_segment_length,
+					          name_hash,
+					          transaction_identifier,
+					          &safe_directory_record,
+					          0,
+					          error );
+				}
+			}
+			if( result == -1 )
+			{
+				libcerror_error_set(
+				 error,
+				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+				 "%s: unable to retrieve directory entry by name.",
+				 function );
+
+				goto on_error;
+			}
+			else if( result == 0 )
+			{
+				break;
+			}
+			if( libfsapfs_directory_record_get_identifier(
+			     safe_directory_record,
+			     &lookup_identifier,
 			     error ) != 1 )
 			{
 				libcerror_error_set(
 				 error,
 				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
 				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-				 "%s: unable to retrieve B-tree root node.",
+				 "%s: unable to retrieve directory entry identifier.",
 				 function );
 
 				goto on_error;
 			}
-			if( is_leaf_node != 0 )
-			{
-				result = libfsapfs_file_system_btree_get_directory_record_from_leaf_node_by_utf8_name(
-					  file_system_btree,
-					  root_node,
-					  lookup_identifier,
-					  utf8_string_segment,
-					  utf8_string_segment_length,
-				          name_hash,
-					  &safe_directory_record,
-					  error );
-			}
-			else
-			{
-				result = libfsapfs_file_system_btree_get_directory_record_from_branch_node_by_utf8_name(
-					  file_system_btree,
-					  file_io_handle,
-					  root_node,
-					  lookup_identifier,
-					  utf8_string_segment,
-					  utf8_string_segment_length,
-				          name_hash,
-				          transaction_identifier,
-					  &safe_directory_record,
-					  0,
-					  error );
-			}
-		}
-		if( result == -1 )
-		{
-			libcerror_error_set(
-			 error,
-			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-			 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-			 "%s: unable to retrieve directory entry by name.",
-			 function );
-
-			goto on_error;
-		}
-		else if( result == 0 )
-		{
-			break;
-		}
-		if( libfsapfs_directory_record_get_identifier(
-		     safe_directory_record,
-		     &lookup_identifier,
-		     error ) != 1 )
-		{
-			libcerror_error_set(
-			 error,
-			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-			 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-			 "%s: unable to retrieve directory entry identifier.",
-			 function );
-
-			goto on_error;
 		}
 	}
 	root_node = NULL;
@@ -6132,29 +6135,29 @@ int libfsapfs_file_system_btree_get_inode_by_utf16_name(
 	if( is_leaf_node != 0 )
 	{
 		result = libfsapfs_file_system_btree_get_directory_record_from_leaf_node_by_utf16_name(
-			  file_system_btree,
-			  root_node,
-			  parent_identifier,
-			  utf16_string,
-			  utf16_string_length,
-			  name_hash,
-			  directory_record,
-			  error );
+		          file_system_btree,
+		          root_node,
+		          parent_identifier,
+		          utf16_string,
+		          utf16_string_length,
+		          name_hash,
+		          directory_record,
+		          error );
 	}
 	else
 	{
 		result = libfsapfs_file_system_btree_get_directory_record_from_branch_node_by_utf16_name(
-			  file_system_btree,
-			  file_io_handle,
-			  root_node,
-			  parent_identifier,
-			  utf16_string,
-			  utf16_string_length,
-			  name_hash,
-			  transaction_identifier,
-			  directory_record,
-			  0,
-			  error );
+		          file_system_btree,
+		          file_io_handle,
+		          root_node,
+		          parent_identifier,
+		          utf16_string,
+		          utf16_string_length,
+		          name_hash,
+		          transaction_identifier,
+		          directory_record,
+		          0,
+		          error );
 	}
 	if( result == -1 )
 	{
@@ -6198,7 +6201,7 @@ int libfsapfs_file_system_btree_get_inode_by_utf16_name(
 		          &btree_entry,
 		          error );
 
-		if( result != 0 )
+		if( result != 1 )
 		{
 			libcerror_error_set(
 			 error,
@@ -6452,151 +6455,154 @@ int libfsapfs_file_system_btree_get_inode_by_utf16_path(
 	{
 		result = 1;
 	}
-	else while( utf16_string_index < utf16_string_length )
+	else
 	{
-		utf16_string_segment        = &( utf16_string[ utf16_string_index ] );
-		utf16_string_segment_length = utf16_string_index;
-
 		while( utf16_string_index < utf16_string_length )
 		{
-			if( libuna_unicode_character_copy_from_utf16(
-			     &unicode_character,
-			     utf16_string,
-			     utf16_string_length,
-			     &utf16_string_index,
-			     error ) != 1 )
-			{
-				libcerror_error_set(
-				 error,
-				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-				 LIBCERROR_RUNTIME_ERROR_COPY_FAILED,
-				 "%s: unable to copy UTF-16 string to Unicode character.",
-				 function );
+			utf16_string_segment        = &( utf16_string[ utf16_string_index ] );
+			utf16_string_segment_length = utf16_string_index;
 
-				goto on_error;
-			}
-			if( ( unicode_character == (libuna_unicode_character_t) LIBFSAPFS_SEPARATOR )
-			 || ( unicode_character == 0 ) )
+			while( utf16_string_index < utf16_string_length )
 			{
-				utf16_string_segment_length += 1;
-
-				break;
-			}
-		}
-		utf16_string_segment_length = utf16_string_index - utf16_string_segment_length;
-
-		if( utf16_string_segment_length == 0 )
-		{
-			result = 0;
-		}
-		else
-		{
-			if( libfsapfs_name_hash_calculate_from_utf16_string(
-			     &name_hash,
-			     utf16_string_segment,
-			     utf16_string_segment_length,
-			     file_system_btree->use_case_folding,
-			     error ) != 1 )
-			{
-				libcerror_error_set(
-				 error,
-				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-				 "%s: unable to determine name hash.",
-				 function );
-
-				goto on_error;
-			}
-			if( safe_directory_record != NULL )
-			{
-				if( libfsapfs_directory_record_free(
-				     &safe_directory_record,
+				if( libuna_unicode_character_copy_from_utf16(
+				     &unicode_character,
+				     utf16_string,
+				     utf16_string_length,
+				     &utf16_string_index,
 				     error ) != 1 )
 				{
 					libcerror_error_set(
 					 error,
 					 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-					 LIBCERROR_RUNTIME_ERROR_FINALIZE_FAILED,
-					 "%s: unable to free directory record.",
+					 LIBCERROR_RUNTIME_ERROR_COPY_FAILED,
+					 "%s: unable to copy UTF-16 string to Unicode character.",
 					 function );
 
 					goto on_error;
 				}
+				if( ( unicode_character == (libuna_unicode_character_t) LIBFSAPFS_SEPARATOR )
+				 || ( unicode_character == 0 ) )
+				{
+					utf16_string_segment_length += 1;
+
+					break;
+				}
 			}
-			/* Looking up the previous path segment can have removed the root node from the node cache
-			 */
-			if( libfsapfs_file_system_btree_get_root_node(
-			     file_system_btree,
-			     file_io_handle,
-			     file_system_btree->root_node_block_number,
-			     &root_node,
+			utf16_string_segment_length = utf16_string_index - utf16_string_segment_length;
+
+			if( utf16_string_segment_length == 0 )
+			{
+				result = 0;
+			}
+			else
+			{
+				if( libfsapfs_name_hash_calculate_from_utf16_string(
+				     &name_hash,
+				     utf16_string_segment,
+				     utf16_string_segment_length,
+				     file_system_btree->use_case_folding,
+				     error ) != 1 )
+				{
+					libcerror_error_set(
+					 error,
+					 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+					 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+					 "%s: unable to determine name hash.",
+					 function );
+
+					goto on_error;
+				}
+				if( safe_directory_record != NULL )
+				{
+					if( libfsapfs_directory_record_free(
+					     &safe_directory_record,
+					     error ) != 1 )
+					{
+						libcerror_error_set(
+						 error,
+						 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+						 LIBCERROR_RUNTIME_ERROR_FINALIZE_FAILED,
+						 "%s: unable to free directory record.",
+						 function );
+
+						goto on_error;
+					}
+				}
+				/* Looking up the previous path segment can have removed the root node from the node cache
+				 */
+				if( libfsapfs_file_system_btree_get_root_node(
+				     file_system_btree,
+				     file_io_handle,
+				     file_system_btree->root_node_block_number,
+				     &root_node,
+				     error ) != 1 )
+				{
+					libcerror_error_set(
+					 error,
+					 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+					 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+					 "%s: unable to retrieve B-tree root node.",
+					 function );
+
+					goto on_error;
+				}
+				if( is_leaf_node != 0 )
+				{
+					result = libfsapfs_file_system_btree_get_directory_record_from_leaf_node_by_utf16_name(
+					          file_system_btree,
+					          root_node,
+					          lookup_identifier,
+					          utf16_string_segment,
+					          utf16_string_segment_length,
+					          name_hash,
+					          &safe_directory_record,
+					          error );
+				}
+				else
+				{
+					result = libfsapfs_file_system_btree_get_directory_record_from_branch_node_by_utf16_name(
+					          file_system_btree,
+					          file_io_handle,
+					          root_node,
+					          lookup_identifier,
+					          utf16_string_segment,
+					          utf16_string_segment_length,
+					          name_hash,
+					          transaction_identifier,
+					          &safe_directory_record,
+					          0,
+					          error );
+				}
+			}
+			if( result == -1 )
+			{
+				libcerror_error_set(
+				 error,
+				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+				 "%s: unable to retrieve directory entry by name.",
+				 function );
+
+				goto on_error;
+			}
+			else if( result == 0 )
+			{
+				break;
+			}
+			if( libfsapfs_directory_record_get_identifier(
+			     safe_directory_record,
+			     &lookup_identifier,
 			     error ) != 1 )
 			{
 				libcerror_error_set(
 				 error,
 				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
 				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-				 "%s: unable to retrieve B-tree root node.",
+				 "%s: unable to retrieve directory entry identifier.",
 				 function );
 
 				goto on_error;
 			}
-			if( is_leaf_node != 0 )
-			{
-				result = libfsapfs_file_system_btree_get_directory_record_from_leaf_node_by_utf16_name(
-					  file_system_btree,
-					  root_node,
-					  lookup_identifier,
-					  utf16_string_segment,
-					  utf16_string_segment_length,
-				          name_hash,
-					  &safe_directory_record,
-					  error );
-			}
-			else
-			{
-				result = libfsapfs_file_system_btree_get_directory_record_from_branch_node_by_utf16_name(
-					  file_system_btree,
-					  file_io_handle,
-					  root_node,
-					  lookup_identifier,
-					  utf16_string_segment,
-					  utf16_string_segment_length,
-				          name_hash,
-				          transaction_identifier,
-					  &safe_directory_record,
-					  0,
-					  error );
-			}
-		}
-		if( result == -1 )
-		{
-			libcerror_error_set(
-			 error,
-			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-			 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-			 "%s: unable to retrieve directory entry by name.",
-			 function );
-
-			goto on_error;
-		}
-		else if( result == 0 )
-		{
-			break;
-		}
-		if( libfsapfs_directory_record_get_identifier(
-		     safe_directory_record,
-		     &lookup_identifier,
-		     error ) != 1 )
-		{
-			libcerror_error_set(
-			 error,
-			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-			 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-			 "%s: unable to retrieve directory entry identifier.",
-			 function );
-
-			goto on_error;
 		}
 	}
 	root_node = NULL;
