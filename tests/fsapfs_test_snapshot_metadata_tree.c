@@ -44,7 +44,6 @@
 #include "../libfsapfs/libfsapfs_btree_node.h"
 #include "../libfsapfs/libfsapfs_container_data_handle.h"
 #include "../libfsapfs/libfsapfs_io_handle.h"
-#include "../libfsapfs/libfsapfs_object_map_btree.h"
 #include "../libfsapfs/libfsapfs_snapshot_metadata.h"
 #include "../libfsapfs/libfsapfs_snapshot_metadata_tree.h"
 
@@ -113,8 +112,8 @@ static int fsapfs_test_snapshot_metadata_tree_add_var_entry(
 }
 
 /* Builds a 5-block (20480-byte) image containing:
- *   Block 0: Volume OMAP B-tree root leaf mapping oid 0x501 -> blk 2, oid 0x502 -> blk 3
- *   Block 1: Snapshot Metadata B-tree root BRANCH node (2 entries -> 0x501, 0x502)
+ *   Block 0: Unused
+ *   Block 1: Snapshot Metadata B-tree root BRANCH node (2 entries -> blk 2, blk 3)
  *   Block 2: Snapshot Metadata B-tree LEAF sub-node 0 (snapshot xid=1 "snap1", extent_ref=10, superblock=20)
  *   Block 3: Snapshot Metadata B-tree LEAF sub-node 1 (snapshot xid=2 "snap2", extent_ref=11, superblock=21)
  *   Block 4: Corrupt node for negative tests
@@ -144,92 +143,6 @@ static int fsapfs_test_snapshot_metadata_tree_build_image(
 	{
 		return( -1 );
 	}
-	/* Block 0: OMAP B-tree root leaf (maps 0x501 -> 2, 0x502 -> 3)
-	 */
-	blk = &( image[ 0 * 4096 ] );
-	byte_stream_copy_from_uint64_little_endian(
-	 &( blk[ 8 ] ),
-	 (uint64_t) 1 );
-	byte_stream_copy_from_uint64_little_endian(
-	 &( blk[ 16 ] ),
-	 (uint64_t) 1 );
-	byte_stream_copy_from_uint32_little_endian(
-	 &( blk[ 24 ] ),
-	 (uint32_t) 0x40000002UL );
-	byte_stream_copy_from_uint32_little_endian(
-	 &( blk[ 28 ] ),
-	 (uint32_t) 0x0000000bUL );
-	byte_stream_copy_from_uint16_little_endian(
-	 &( blk[ 32 ] ),
-	 (uint16_t) 0x0007 );
-	byte_stream_copy_from_uint32_little_endian(
-	 &( blk[ 36 ] ),
-	 (uint32_t) 2 );
-	byte_stream_copy_from_uint16_little_endian(
-	 &( blk[ 42 ] ),
-	 (uint16_t) 16 );
-	/* TOC entry 0: key_off=0, val_off=16; TOC entry 1: key_off=16, val_off=32
-	 */
-	byte_stream_copy_from_uint16_little_endian(
-	 &( blk[ 56 ] ),
-	 (uint16_t) 0 );
-	byte_stream_copy_from_uint16_little_endian(
-	 &( blk[ 58 ] ),
-	 (uint16_t) 16 );
-	byte_stream_copy_from_uint16_little_endian(
-	 &( blk[ 60 ] ),
-	 (uint16_t) 16 );
-	byte_stream_copy_from_uint16_little_endian(
-	 &( blk[ 62 ] ),
-	 (uint16_t) 32 );
-	/* Keys at 56 + 16 = 72
-	 */
-	byte_stream_copy_from_uint64_little_endian(
-	 &( blk[ 72 ] ),
-	 (uint64_t) 0x501 );
-	byte_stream_copy_from_uint64_little_endian(
-	 &( blk[ 80 ] ),
-	 (uint64_t) 1 );
-	byte_stream_copy_from_uint64_little_endian(
-	 &( blk[ 88 ] ),
-	 (uint64_t) 0x502 );
-	byte_stream_copy_from_uint64_little_endian(
-	 &( blk[ 96 ] ),
-	 (uint64_t) 1 );
-	/* Values at 4056 - 16 = 4040 (0x501 -> blk 2) and 4056 - 32 = 4024 (0x502 -> blk 3)
-	 */
-	byte_stream_copy_from_uint32_little_endian(
-	 &( blk[ 4044 ] ),
-	 (uint32_t) 4096 );
-	byte_stream_copy_from_uint64_little_endian(
-	 &( blk[ 4048 ] ),
-	 (uint64_t) 2 );
-	byte_stream_copy_from_uint32_little_endian(
-	 &( blk[ 4028 ] ),
-	 (uint32_t) 4096 );
-	byte_stream_copy_from_uint64_little_endian(
-	 &( blk[ 4032 ] ),
-	 (uint64_t) 3 );
-	/* Footer
-	 */
-	byte_stream_copy_from_uint32_little_endian(
-	 &( blk[ 4060 ] ),
-	 (uint32_t) 4096 );
-	byte_stream_copy_from_uint32_little_endian(
-	 &( blk[ 4064 ] ),
-	 (uint32_t) 16 );
-	byte_stream_copy_from_uint32_little_endian(
-	 &( blk[ 4068 ] ),
-	 (uint32_t) 16 );
-	byte_stream_copy_from_uint64_little_endian(
-	 &( blk[ 4080 ] ),
-	 (uint64_t) 2 );
-	byte_stream_copy_from_uint64_little_endian(
-	 &( blk[ 4088 ] ),
-	 (uint64_t) 1 );
-	fsapfs_test_synthetic_image_set_block_checksum(
-	 blk );
-
 	/* Block 1: Snapshot Metadata B-tree root BRANCH node (flags=0x0001, level=1, 2 entries)
 	 */
 	blk          = &( image[ 1 * 4096 ] );
@@ -261,7 +174,7 @@ static int fsapfs_test_snapshot_metadata_tree_build_image(
 	 &( blk[ 42 ] ),
 	 (uint16_t) 16 );
 
-	/* Branch entry 0: key (type=1, oid=1) -> sub_node_oid=0x501
+	/* Branch entry 0: key (type=1, oid=1) -> sub node block number 2
 	 */
 	key_val = ( (uint64_t) 1 << 60 ) | 1;
 	byte_stream_copy_from_uint64_little_endian(
@@ -269,7 +182,7 @@ static int fsapfs_test_snapshot_metadata_tree_build_image(
 	 key_val );
 	byte_stream_copy_from_uint64_little_endian(
 	 val_buf,
-	 (uint64_t) 0x501 );
+	 (uint64_t) 2 );
 	if( fsapfs_test_snapshot_metadata_tree_add_var_entry(
 	     blk,
 	     1,
@@ -284,7 +197,7 @@ static int fsapfs_test_snapshot_metadata_tree_build_image(
 	{
 		return( -1 );
 	}
-	/* Branch entry 1: key (type=1, oid=2) -> sub_node_oid=0x502
+	/* Branch entry 1: key (type=1, oid=2) -> sub node block number 3
 	 */
 	key_val = ( (uint64_t) 1 << 60 ) | 2;
 	byte_stream_copy_from_uint64_little_endian(
@@ -292,7 +205,7 @@ static int fsapfs_test_snapshot_metadata_tree_build_image(
 	 key_val );
 	byte_stream_copy_from_uint64_little_endian(
 	 val_buf,
-	 (uint64_t) 0x502 );
+	 (uint64_t) 3 );
 	if( fsapfs_test_snapshot_metadata_tree_add_var_entry(
 	     blk,
 	     1,
@@ -500,7 +413,6 @@ int fsapfs_test_snapshot_metadata_tree_initialize(
 	          &snapshot_metadata_tree,
 	          NULL,
 	          NULL,
-	          NULL,
 	          0,
 	          &error );
 
@@ -540,7 +452,6 @@ int fsapfs_test_snapshot_metadata_tree_initialize(
 	          NULL,
 	          NULL,
 	          NULL,
-	          NULL,
 	          0,
 	          &error );
 
@@ -560,7 +471,6 @@ int fsapfs_test_snapshot_metadata_tree_initialize(
 
 	result = libfsapfs_snapshot_metadata_tree_initialize(
 	          &snapshot_metadata_tree,
-	          NULL,
 	          NULL,
 	          NULL,
 	          0,
@@ -590,7 +500,6 @@ int fsapfs_test_snapshot_metadata_tree_initialize(
 
 		result = libfsapfs_snapshot_metadata_tree_initialize(
 		          &snapshot_metadata_tree,
-		          NULL,
 		          NULL,
 		          NULL,
 		          0,
@@ -634,7 +543,6 @@ int fsapfs_test_snapshot_metadata_tree_initialize(
 
 		result = libfsapfs_snapshot_metadata_tree_initialize(
 		          &snapshot_metadata_tree,
-		          NULL,
 		          NULL,
 		          NULL,
 		          0,
@@ -727,6 +635,111 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libfsapfs_snapshot_metadata_tree_get_sub_node_block_number_from_entry function
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_snapshot_metadata_tree_get_sub_node_block_number_from_entry(
+     void )
+{
+	uint8_t value_data[ 8 ]        = { 0x51, 0x19, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+
+	libcerror_error_t *error       = NULL;
+	libfsapfs_btree_entry_t *entry = NULL;
+	uint64_t sub_node_block_number = 0;
+	int result                     = 0;
+
+	/* Initialize test
+	 */
+	result = libfsapfs_btree_entry_initialize(
+	          &entry,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_btree_entry_set_value_data(
+	          entry,
+	          value_data,
+	          8,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test regular cases
+	 */
+	result = libfsapfs_snapshot_metadata_tree_get_sub_node_block_number_from_entry(
+	          entry,
+	          &sub_node_block_number,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_UINT64(
+	 "sub_node_block_number",
+	 sub_node_block_number,
+	 (uint64_t) 6481 );
+
+	/* Test error cases
+	 */
+	entry->value_data_size = 40;
+
+	result = libfsapfs_snapshot_metadata_tree_get_sub_node_block_number_from_entry(
+	          entry,
+	          &sub_node_block_number,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Clean up
+	 */
+	result = libfsapfs_btree_entry_free(
+	          &entry,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( entry != NULL )
+	{
+		libfsapfs_btree_entry_free(
+		 &entry,
+		 NULL );
+	}
+	return( 0 );
+}
+
 /* Tests 2-level branch+leaf traversal and error cases of libfsapfs_snapshot_metadata_tree
  * Returns 1 if successful or 0 if not
  */
@@ -743,7 +756,6 @@ int fsapfs_test_snapshot_metadata_tree_branch_and_leaf(
 	libfsapfs_btree_node_t *sub_node                           = NULL;
 	libfsapfs_container_data_handle_t *container_data_handle   = NULL;
 	libfsapfs_io_handle_t *io_handle                           = NULL;
-	libfsapfs_object_map_btree_t *object_map_btree             = NULL;
 	libfsapfs_snapshot_metadata_t *snapshot_metadata           = NULL;
 	libfsapfs_snapshot_metadata_tree_t *snapshot_metadata_tree = NULL;
 	uint8_t *image                                             = NULL;
@@ -833,23 +845,10 @@ int fsapfs_test_snapshot_metadata_tree_branch_and_leaf(
 	 result,
 	 1 );
 
-	result = libfsapfs_object_map_btree_initialize(
-	          &object_map_btree,
-	          io_handle,
-	          data_block_vector,
-	          0,
-	          &error );
-
-	FSAPFS_TEST_ASSERT_EQUAL_INT(
-	 "result",
-	 result,
-	 1 );
-
 	result = libfsapfs_snapshot_metadata_tree_initialize(
 	          &snapshot_metadata_tree,
 	          io_handle,
 	          data_block_vector,
-	          object_map_btree,
 	          1,
 	          &error );
 
@@ -907,7 +906,6 @@ int fsapfs_test_snapshot_metadata_tree_branch_and_leaf(
 	result = libfsapfs_snapshot_metadata_tree_get_snapshots(
 	          snapshot_metadata_tree,
 	          file_io_handle,
-	          1,
 	          snapshots,
 	          &error );
 
@@ -1047,9 +1045,6 @@ int fsapfs_test_snapshot_metadata_tree_branch_and_leaf(
 	 */
 	result = libfsapfs_snapshot_metadata_tree_get_sub_node_block_number_from_entry(
 	          NULL,
-	          file_io_handle,
-	          btree_entry,
-	          1,
 	          &sub_node_block_number,
 	          &error );
 
@@ -1062,26 +1057,7 @@ int fsapfs_test_snapshot_metadata_tree_branch_and_leaf(
 	 &error );
 
 	result = libfsapfs_snapshot_metadata_tree_get_sub_node_block_number_from_entry(
-	          snapshot_metadata_tree,
-	          file_io_handle,
-	          NULL,
-	          1,
-	          &sub_node_block_number,
-	          &error );
-
-	FSAPFS_TEST_ASSERT_EQUAL_INT(
-	 "result",
-	 result,
-	 -1 );
-
-	libcerror_error_free(
-	 &error );
-
-	result = libfsapfs_snapshot_metadata_tree_get_sub_node_block_number_from_entry(
-	          snapshot_metadata_tree,
-	          file_io_handle,
 	          btree_entry,
-	          1,
 	          NULL,
 	          &error );
 
@@ -1187,7 +1163,6 @@ int fsapfs_test_snapshot_metadata_tree_branch_and_leaf(
 	          snapshot_metadata_tree,
 	          file_io_handle,
 	          root_node,
-	          1,
 	          snapshots,
 	          -1,
 	          &error );
@@ -1217,7 +1192,6 @@ int fsapfs_test_snapshot_metadata_tree_branch_and_leaf(
 	result = libfsapfs_snapshot_metadata_tree_get_snapshots(
 	          NULL,
 	          file_io_handle,
-	          1,
 	          snapshots,
 	          &error );
 
@@ -1246,15 +1220,6 @@ int fsapfs_test_snapshot_metadata_tree_branch_and_leaf(
 	result = libcdata_array_free(
 	          &snapshots,
 	          (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_snapshot_metadata_free,
-	          &error );
-
-	FSAPFS_TEST_ASSERT_EQUAL_INT(
-	 "result",
-	 result,
-	 1 );
-
-	result = libfsapfs_object_map_btree_free(
-	          &object_map_btree,
 	          &error );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
@@ -1317,12 +1282,6 @@ on_error:
 	{
 		libfsapfs_snapshot_metadata_tree_free(
 		 &snapshot_metadata_tree,
-		 NULL );
-	}
-	if( object_map_btree != NULL )
-	{
-		libfsapfs_object_map_btree_free(
-		 &object_map_btree,
 		 NULL );
 	}
 	if( data_block_vector != NULL )
@@ -1609,7 +1568,6 @@ int fsapfs_test_snapshot_metadata_tree_get_metadata_by_object_identifier(
 	          &snapshot_metadata_tree,
 	          io_handle,
 	          data_block_vector,
-	          NULL,
 	          0,
 	          &error );
 
@@ -1727,7 +1685,6 @@ int fsapfs_test_snapshot_metadata_tree_get_metadata_by_object_identifier(
 		          &snapshot_metadata_tree,
 		          io_handle,
 		          data_block_vector,
-		          NULL,
 		          0,
 		          &error );
 
@@ -1878,6 +1835,10 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_snapshot_metadata_tree_free",
 	 fsapfs_test_snapshot_metadata_tree_free );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_snapshot_metadata_tree_get_sub_node_block_number_from_entry",
+	 fsapfs_test_snapshot_metadata_tree_get_sub_node_block_number_from_entry );
 
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_snapshot_metadata_tree_branch_and_leaf",
