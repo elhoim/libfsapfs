@@ -202,6 +202,10 @@
 				>
 			</File>
 			<File
+				RelativePath="..\..\tests\fsapfs_test_libcdata.h"
+				>
+			</File>
+			<File
 				RelativePath="..\..\tests\fsapfs_test_libcerror.h"
 				>
 			</File>

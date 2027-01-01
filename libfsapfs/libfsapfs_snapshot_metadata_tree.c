@@ -1751,6 +1751,7 @@ int libfsapfs_snapshot_metadata_tree_get_snapshots_from_branch_node(
 {
 	libfsapfs_btree_entry_t *entry        = NULL;
 	libfsapfs_btree_node_t *sub_node      = NULL;
+	uint64_t *sub_node_block_numbers      = NULL;
 	static char *function                 = "libfsapfs_snapshot_metadata_tree_get_snapshots_from_branch_node";
 	uint64_t snapshot_metadata_identifier = 0;
 	uint64_t sub_node_block_number        = 0;
@@ -1759,7 +1760,9 @@ int libfsapfs_snapshot_metadata_tree_get_snapshots_from_branch_node(
 	int found_snapshot_metadata           = 0;
 	int is_leaf_node                      = 0;
 	int number_of_entries                 = 0;
+	int number_of_sub_nodes               = 0;
 	int result                            = 0;
+	int sub_node_index                    = 0;
 
 	if( snapshot_metadata_tree == NULL )
 	{
@@ -1831,6 +1834,23 @@ int libfsapfs_snapshot_metadata_tree_get_snapshots_from_branch_node(
 		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
 		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
 		 "%s: unable to retrieve number of entries from B-tree node.",
+		 function );
+
+		goto on_error;
+	}
+	/* The sub nodes are read after the block numbers of all the sub nodes have been
+	 * determined, since reading a sub node can remove this node from the node cache
+	 */
+	sub_node_block_numbers = (uint64_t *) memory_allocate(
+	                                       sizeof( uint64_t ) * number_of_entries );
+
+	if( sub_node_block_numbers == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_MEMORY,
+		 LIBCERROR_MEMORY_ERROR_INSUFFICIENT,
+		 "%s: unable to create sub node block numbers.",
 		 function );
 
 		goto on_error;
@@ -1930,6 +1950,14 @@ int libfsapfs_snapshot_metadata_tree_get_snapshots_from_branch_node(
 
 			goto on_error;
 		}
+		sub_node_block_numbers[ number_of_sub_nodes++ ] = sub_node_block_number;
+	}
+	for( sub_node_index = 0;
+	     sub_node_index < number_of_sub_nodes;
+	     sub_node_index++ )
+	{
+		sub_node_block_number = sub_node_block_numbers[ sub_node_index ];
+
 		if( libfsapfs_snapshot_metadata_tree_get_sub_node(
 		     snapshot_metadata_tree,
 		     file_io_handle,
@@ -1998,9 +2026,17 @@ int libfsapfs_snapshot_metadata_tree_get_snapshots_from_branch_node(
 		}
 		sub_node = NULL;
 	}
+	memory_free(
+	 sub_node_block_numbers );
+
 	return( found_snapshot_metadata );
 
 on_error:
+	if( sub_node_block_numbers != NULL )
+	{
+		memory_free(
+		 sub_node_block_numbers );
+	}
 	libcdata_array_empty(
 	 snapshots,
 	 (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_snapshot_metadata_free,
