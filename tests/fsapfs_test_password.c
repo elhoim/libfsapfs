@@ -394,6 +394,117 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libfsapfs_password_pbkdf2 function with sizes out of bounds
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_password_pbkdf2_sizes(
+     void )
+{
+	uint8_t output_data[ 32 ];
+	uint8_t password[ 8 ]    = { 'p', 'a', 's', 's', 'w', 'o', 'r', 'd' };
+	uint8_t salt[ 4 ]        = { 's', 'a', 'l', 't' };
+	libcerror_error_t *error = NULL;
+	int result               = 0;
+
+	result = libfsapfs_password_pbkdf2(
+	          password,
+	          (size_t) SSIZE_MAX + 1,
+	          salt,
+	          4,
+	          1,
+	          output_data,
+	          32,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_password_pbkdf2(
+	          password,
+	          8,
+	          salt,
+	          (size_t) SSIZE_MAX + 1,
+	          1,
+	          output_data,
+	          32,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_password_pbkdf2(
+	          password,
+	          8,
+	          salt,
+	          4,
+	          1,
+	          output_data,
+	          (size_t) SSIZE_MAX + 1,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_password_pbkdf2(
+	          password,
+	          8,
+	          salt,
+	          (size_t) SSIZE_MAX - 2,
+	          1,
+	          output_data,
+	          32,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -416,6 +527,10 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_password_pbkdf2",
 	 fsapfs_test_password_pbkdf2 );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_password_pbkdf2_sizes",
+	 fsapfs_test_password_pbkdf2_sizes );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 

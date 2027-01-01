@@ -656,6 +656,102 @@ on_error:
 	return( 0 );
 }
 
+/* Tests reading values from a bit stream that stores the bytes front to back
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_bit_stream_get_value_front_to_back(
+     void )
+{
+	uint8_t number_of_bits[ 4 ]   = { 4, 8, 32, 20 };
+	uint32_t expected_values[ 4 ] = { 0x00000001UL, 0x00000023UL, 0x456789abUL, 0x000cdef0UL };
+
+	libcerror_error_t *error           = NULL;
+	libfsapfs_bit_stream_t *bit_stream = NULL;
+	uint32_t value_32bit               = 0;
+	int result                         = 0;
+	int test_number                    = 0;
+
+	uint8_t data[ 8 ] = { 0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0 };
+
+	result = libfsapfs_bit_stream_initialize(
+	          &bit_stream,
+	          data,
+	          8,
+	          0,
+	          LIBFSAPFS_BIT_STREAM_STORAGE_TYPE_BYTE_FRONT_TO_BACK,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( test_number = 0;
+	     test_number < 4;
+	     test_number++ )
+	{
+		result = libfsapfs_bit_stream_get_value(
+		          bit_stream,
+		          number_of_bits[ test_number ],
+		          &value_32bit,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		FSAPFS_TEST_ASSERT_EQUAL_UINT32(
+		 "value_32bit",
+		 value_32bit,
+		 expected_values[ test_number ] );
+	}
+	/* No data remains
+	 */
+	result = libfsapfs_bit_stream_get_value(
+	          bit_stream,
+	          1,
+	          &value_32bit,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_bit_stream_free(
+	          &bit_stream,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( bit_stream != NULL )
+	{
+		libfsapfs_bit_stream_free(
+		 &bit_stream,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -694,6 +790,10 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_bit_stream_get_value",
 	 fsapfs_test_bit_stream_get_value );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_bit_stream_get_value_front_to_back",
+	 fsapfs_test_bit_stream_get_value_front_to_back );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 

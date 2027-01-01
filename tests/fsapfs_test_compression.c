@@ -689,6 +689,62 @@ on_error:
 	return( 0 );
 }
 
+/* Tests decompression of truncated data
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_compression_decompress_truncated_data(
+     void )
+{
+	uint8_t uncompressed_data[ 32 ];
+
+	libcerror_error_t *error      = NULL;
+	size_t uncompressed_data_size = 0;
+	int result                    = 0;
+	int test_number               = 0;
+
+	/* LZVN and LZFSE data that is cut off and raw data that does not fit
+	 */
+	for( test_number = 0;
+	     test_number < 3;
+	     test_number++ )
+	{
+		uncompressed_data_size = ( test_number == 2 ) ? 8 : 32;
+
+		result = libfsapfs_decompress_data(
+		          ( test_number == 0 ) ? fsapfs_test_compression_lzvn_compressed_data1 :
+		          ( test_number == 1 ) ? fsapfs_test_compression_lzfse_compressed_data1 :
+		                                 fsapfs_test_compression_raw_data1,
+		          ( test_number == 2 ) ? 17 : 10,
+		          ( test_number == 0 ) ? LIBFSAPFS_COMPRESSION_METHOD_LZVN :
+		          ( test_number == 1 ) ? LIBFSAPFS_COMPRESSION_METHOD_LZFSE :
+		                                 LIBFSAPFS_COMPRESSION_METHOD_RAW,
+		          uncompressed_data,
+		          &uncompressed_data_size,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -711,6 +767,10 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_decompress_data",
 	 fsapfs_test_decompress_data );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_decompress_data_truncated",
+	 fsapfs_test_compression_decompress_truncated_data );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 

@@ -29,11 +29,13 @@
 #include <stdlib.h>
 #endif
 
+#include "fsapfs_test_encrypted_image.h"
 #include "fsapfs_test_libcerror.h"
 #include "fsapfs_test_libcpath.h"
 #include "fsapfs_test_libfsapfs.h"
 #include "fsapfs_test_macros.h"
 #include "fsapfs_test_memory.h"
+#include "fsapfs_test_rwlock.h"
 #include "fsapfs_test_synthetic_image.h"
 #include "fsapfs_test_unused.h"
 
@@ -1041,6 +1043,444 @@ on_error:
 	return( 0 );
 }
 
+/* Writes the synthetic image, optionally with an encrypted volume, to fsapfs_test_tools_mount_handle.tmp
+ * Returns 1 if successful or -1 on error
+ */
+static int fsapfs_test_tools_mount_handle_write_image(
+            int encrypted,
+            libcerror_error_t **error )
+{
+	uint8_t *image = NULL;
+	int result     = -1;
+
+	image = (uint8_t *) memory_allocate(
+	                     FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	if( image == NULL )
+	{
+		return( -1 );
+	}
+	if( encrypted == 0 )
+	{
+		result = fsapfs_test_synthetic_image_build(
+		          image,
+		          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+	}
+#if !defined( LIBFSAPFS_DLL_IMPORT )
+	else
+	{
+		result = fsapfs_test_encrypted_image_build(
+		          image,
+		          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+		          0,
+		          error );
+	}
+#endif
+	if( result == 1 )
+	{
+		result = fsapfs_test_synthetic_image_write_file(
+		          _SYSTEM_STRING( "fsapfs_test_tools_mount_handle.tmp" ),
+		          image,
+		          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+		          error );
+	}
+	memory_free(
+	 image );
+
+	return( result );
+}
+
+/* Opens the image, retrieves a volume and a file entry and closes the mount handle
+ * If attempts_before_fail is not NULL it is set to test_number only while the volume and file entry
+ * are retrieved and consumed is set to 1 if the corresponding function failed
+ * Returns 1 if successful or -1 on error
+ */
+static int fsapfs_test_tools_mount_handle_run_operations(
+            const system_character_t *recovery_password,
+            int *attempts_before_fail,
+            int test_number,
+            int *consumed,
+            libcerror_error_t **error )
+{
+	system_character_t hello_path[ 11 ] = { LIBCPATH_SEPARATOR, 'h', 'e', 'l', 'l', 'o', '.', 't', 'x', 't', 0 };
+
+	libfsapfs_volume_t *volume     = NULL;
+	mount_file_entry_t *file_entry = NULL;
+	mount_handle_t *mount_handle   = NULL;
+	int result                     = -1;
+
+	*consumed = 0;
+
+	if( mount_handle_initialize(
+	     &mount_handle,
+	     error ) != 1 )
+	{
+		return( -1 );
+	}
+	if( ( ( recovery_password == NULL )
+	  &&  ( mount_handle_set_password(
+	         mount_handle,
+	         _SYSTEM_STRING( "password" ),
+	         error ) != 1 ) )
+	 || ( ( recovery_password != NULL )
+	  &&  ( mount_handle_set_recovery_password(
+	         mount_handle,
+	         recovery_password,
+	         error ) != 1 ) )
+	 || ( mount_handle_open(
+	       mount_handle,
+	       _SYSTEM_STRING( "fsapfs_test_tools_mount_handle.tmp" ),
+	       error ) != 1 ) )
+	{
+		mount_handle_free(
+		 &mount_handle,
+		 NULL );
+
+		return( -1 );
+	}
+	if( attempts_before_fail != NULL )
+	{
+		*attempts_before_fail = test_number;
+	}
+	if( ( mount_handle_get_volume_by_index(
+	       mount_handle,
+	       0,
+	       &volume,
+	       error ) == 1 )
+	 && ( mount_handle_get_file_entry_by_path(
+	       mount_handle,
+	       hello_path,
+	       &file_entry,
+	       error ) == 1 )
+	 && ( mount_file_entry_free(
+	       &file_entry,
+	       error ) == 1 ) )
+	{
+		result = 1;
+	}
+	if( attempts_before_fail != NULL )
+	{
+		*consumed             = ( *attempts_before_fail == -1 );
+		*attempts_before_fail = -1;
+	}
+	if( file_entry != NULL )
+	{
+		mount_file_entry_free(
+		 &file_entry,
+		 NULL );
+	}
+	if( volume != NULL )
+	{
+		libfsapfs_volume_free(
+		 &volume,
+		 NULL );
+	}
+	if( ( mount_handle_close(
+	       mount_handle,
+	       ( result == 1 ) ? error : NULL ) != 0 )
+	 && ( result == 1 ) )
+	{
+		result = -1;
+	}
+	mount_handle_free(
+	 &mount_handle,
+	 NULL );
+
+	return( result );
+}
+
+/* Tests the mount handle operations with failing read/write lock functions
+ * on a synthetic image with and without an encrypted volume
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_tools_mount_handle_failures(
+     void )
+{
+	int *attempts_before_fail[ 3 ];
+
+	libcerror_error_t *error = NULL;
+	int consumed             = 0;
+	int encrypted            = 0;
+	int function_index       = 0;
+	int number_of_functions  = 0;
+	int result               = 0;
+	int test_number          = 0;
+
+#if defined( HAVE_FSAPFS_TEST_RWLOCK_HOOK )
+	attempts_before_fail[ number_of_functions++ ] = &fsapfs_test_pthread_rwlock_rdlock_attempts_before_fail;
+	attempts_before_fail[ number_of_functions++ ] = &fsapfs_test_pthread_rwlock_wrlock_attempts_before_fail;
+#if defined( HAVE_PTHREAD_RWLOCK_UNLOCK_HOOK )
+	attempts_before_fail[ number_of_functions++ ] = &fsapfs_test_pthread_rwlock_unlock_attempts_before_fail;
+#endif
+#endif
+	for( encrypted = 0;
+	     encrypted < 2;
+	     encrypted++ )
+	{
+#if defined( LIBFSAPFS_DLL_IMPORT )
+		if( encrypted != 0 )
+		{
+			break;
+		}
+#endif
+		result = fsapfs_test_tools_mount_handle_write_image(
+		          encrypted,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = fsapfs_test_tools_mount_handle_run_operations(
+		          ( encrypted != 0 ) ? _SYSTEM_STRING( "password" ) : NULL,
+		          NULL,
+		          0,
+		          &consumed,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		for( function_index = 0;
+		     function_index < number_of_functions;
+		     function_index++ )
+		{
+			for( test_number = 0;
+			     test_number < 10000;
+			     test_number++ )
+			{
+				result = fsapfs_test_tools_mount_handle_run_operations(
+				          NULL,
+				          attempts_before_fail[ function_index ],
+				          test_number,
+				          &consumed,
+				          &error );
+
+				if( result != 1 )
+				{
+					FSAPFS_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 -1 );
+
+					FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+					 "error",
+					 error );
+
+					libcerror_error_free(
+					 &error );
+				}
+				if( consumed == 0 )
+				{
+					break;
+				}
+			}
+			FSAPFS_TEST_ASSERT_LESS_THAN_INT(
+			 "test_number",
+			 test_number,
+			 10000 );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+	}
+	remove(
+	 "fsapfs_test_tools_mount_handle.tmp" );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	remove(
+	 "fsapfs_test_tools_mount_handle.tmp" );
+
+	return( 0 );
+}
+
+/* Tests the mount handle functions with values that are not valid
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_tools_mount_handle_invalid_values(
+     void )
+{
+	libcerror_error_t *error         = NULL;
+	libfsapfs_volume_t *volume       = NULL;
+	mount_file_system_t *file_system = NULL;
+	mount_handle_t *mount_handle     = NULL;
+	int result                       = 0;
+
+	result = mount_handle_initialize(
+	          &mount_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Without file system
+	 */
+	file_system               = mount_handle->file_system;
+	mount_handle->file_system = NULL;
+
+	result = mount_handle_signal_abort(
+	          mount_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = mount_handle_close(
+	          mount_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	mount_handle->file_system = file_system;
+
+	result = fsapfs_test_tools_mount_handle_write_image(
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* A container offset that is negative
+	 */
+	mount_handle->container_offset = -1;
+
+	result = mount_handle_open(
+	          mount_handle,
+	          _SYSTEM_STRING( "fsapfs_test_tools_mount_handle.tmp" ),
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	mount_handle->container_offset = 0;
+
+	result = mount_handle_open(
+	          mount_handle,
+	          _SYSTEM_STRING( "fsapfs_test_tools_mount_handle.tmp" ),
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* A recovery password without characters
+	 */
+	result = mount_handle_set_recovery_password(
+	          mount_handle,
+	          _SYSTEM_STRING( "password" ),
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	mount_handle->recovery_password_length = 0;
+
+	result = mount_handle_get_volume_by_index(
+	          mount_handle,
+	          0,
+	          &volume,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = mount_handle_close(
+	          mount_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = mount_handle_free(
+	          &mount_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	remove(
+	 "fsapfs_test_tools_mount_handle.tmp" );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( mount_handle != NULL )
+	{
+		mount_handle_free(
+		 &mount_handle,
+		 NULL );
+	}
+	remove(
+	 "fsapfs_test_tools_mount_handle.tmp" );
+
+	return( 0 );
+}
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -1067,6 +1507,14 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "mount_handle_operations",
 	 fsapfs_test_tools_mount_handle_operations );
+
+	FSAPFS_TEST_RUN(
+	 "mount_handle_failures",
+	 fsapfs_test_tools_mount_handle_failures );
+
+	FSAPFS_TEST_RUN(
+	 "mount_handle_invalid_values",
+	 fsapfs_test_tools_mount_handle_invalid_values );
 
 	return( EXIT_SUCCESS );
 

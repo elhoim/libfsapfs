@@ -20,8 +20,10 @@
  */
 
 #include <common.h>
+#include <byte_stream.h>
 #include <file_stream.h>
 #include <memory.h>
+#include <narrow_string.h>
 #include <system_string.h>
 #include <types.h>
 
@@ -29,6 +31,7 @@
 #include <stdlib.h>
 #endif
 
+#include "fsapfs_test_encrypted_image.h"
 #include "fsapfs_test_function_hooks.h"
 #include "fsapfs_test_libcerror.h"
 #include "fsapfs_test_libfsapfs.h"
@@ -2444,21 +2447,689 @@ on_error:
 	return( 0 );
 }
 
+/* Writes the synthetic image, optionally with an encrypted volume, to a file
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_tools_info_handle_write_synthetic_image(
+     const system_character_t *filename,
+     int encrypted )
+{
+	libcerror_error_t *error = NULL;
+	uint8_t *image           = NULL;
+	int result               = 0;
+
+	image = (uint8_t *) memory_allocate(
+	                     FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "image",
+	 image );
+
+	if( encrypted == 0 )
+	{
+		result = fsapfs_test_synthetic_image_build(
+		          image,
+		          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+	}
+	else
+	{
+#if !defined( LIBFSAPFS_DLL_IMPORT )
+		result = fsapfs_test_encrypted_image_build(
+		          image,
+		          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+		          0,
+		          &error );
+#else
+		result = 0;
+#endif
+	}
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = fsapfs_test_synthetic_image_write_file(
+	          filename,
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	memory_free(
+	 image );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( image != NULL )
+	{
+		memory_free(
+		 image );
+	}
+	return( 0 );
+}
+
+/* Runs an info handle operation on the image in fsapfs_test_tools_info_handle.tmp
+ * If attempts_before_fail is not NULL it is set to test_number only for the duration of the operation
+ * and consumed is set to 1 if the corresponding function failed
+ * Returns the result of the operation, -1 if the info handle could not be set up
+ */
+static int fsapfs_test_tools_info_handle_run_operation(
+            int operation,
+            FILE *notify_stream,
+            int *attempts_before_fail,
+            int test_number,
+            int *consumed,
+            libcerror_error_t **error )
+{
+	info_handle_t *info_handle = NULL;
+	int result                 = -1;
+
+	*consumed = 0;
+
+	if( ( info_handle_initialize(
+	       &info_handle,
+	       ( operation == 4 ) ? 1 : 0,
+	       error ) != 1 )
+	 || ( info_handle_set_password(
+	       info_handle,
+	       _SYSTEM_STRING( "password" ),
+	       error ) != 1 ) )
+	{
+		goto on_exit;
+	}
+	info_handle->notify_stream = notify_stream;
+
+	if( operation == 4 )
+	{
+		if( info_handle_set_bodyfile(
+		     info_handle,
+		     _SYSTEM_STRING( "fsapfs_test_tools_info_handle.bodyfile" ),
+		     error ) != 1 )
+		{
+			goto on_exit;
+		}
+	}
+	if( info_handle_open_input(
+	     info_handle,
+	     _SYSTEM_STRING( "fsapfs_test_tools_info_handle.tmp" ),
+	     error ) != 1 )
+	{
+		goto on_exit;
+	}
+	if( attempts_before_fail != NULL )
+	{
+		*attempts_before_fail = test_number;
+	}
+	switch( operation )
+	{
+		case 0:
+		case 4:
+			result = info_handle_file_system_hierarchy_fprint(
+			          info_handle, error );
+			break;
+
+		case 1:
+			result = info_handle_file_entry_fprint_by_identifier(
+			          info_handle, 16, error );
+			break;
+
+		case 2:
+			result = info_handle_file_entry_fprint_by_path(
+			          info_handle, _SYSTEM_STRING( "/link.txt" ), error );
+			break;
+
+		case 3:
+			result = info_handle_file_entries_fprint(
+			          info_handle, error );
+			break;
+
+		case 5:
+			result = ( info_handle_close_input(
+			            info_handle, error ) == 0 ) ? 1 : -1;
+			break;
+	}
+	if( attempts_before_fail != NULL )
+	{
+		*consumed             = ( *attempts_before_fail == -1 );
+		*attempts_before_fail = -1;
+	}
+
+on_exit:
+	if( info_handle != NULL )
+	{
+		info_handle_free(
+		 &info_handle,
+		 NULL );
+	}
+	return( result );
+}
+
+/* Tests the info handle operations with failing read/write lock functions
+ * on a synthetic image with and without an encrypted volume
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_tools_info_handle_failures(
+     void )
+{
+	int *attempts_before_fail[ 3 ];
+
+	libcerror_error_t *error = NULL;
+	FILE *notify_stream      = NULL;
+	int consumed             = 0;
+	int encrypted            = 0;
+	int function_index       = 0;
+	int number_of_functions  = 0;
+	int operation            = 0;
+	int result               = 0;
+	int test_number          = 0;
+
+#if defined( HAVE_FSAPFS_TEST_RWLOCK_HOOK )
+	attempts_before_fail[ number_of_functions++ ] = &fsapfs_test_pthread_rwlock_rdlock_attempts_before_fail;
+	attempts_before_fail[ number_of_functions++ ] = &fsapfs_test_pthread_rwlock_wrlock_attempts_before_fail;
+#if defined( HAVE_PTHREAD_RWLOCK_UNLOCK_HOOK )
+	attempts_before_fail[ number_of_functions++ ] = &fsapfs_test_pthread_rwlock_unlock_attempts_before_fail;
+#endif
+#endif
+	notify_stream = file_stream_open(
+	                 "fsapfs_test_tools_info_handle.out",
+	                 FILE_STREAM_BINARY_OPEN_WRITE );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "notify_stream",
+	 notify_stream );
+
+	for( encrypted = 0;
+	     encrypted < 2;
+	     encrypted++ )
+	{
+#if defined( LIBFSAPFS_DLL_IMPORT )
+		if( encrypted != 0 )
+		{
+			break;
+		}
+#endif
+		result = fsapfs_test_tools_info_handle_write_synthetic_image(
+		          _SYSTEM_STRING( "fsapfs_test_tools_info_handle.tmp" ),
+		          encrypted );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		for( operation = 0;
+		     operation < 6;
+		     operation++ )
+		{
+			result = fsapfs_test_tools_info_handle_run_operation(
+			          operation,
+			          notify_stream,
+			          NULL,
+			          0,
+			          &consumed,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			FSAPFS_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+
+			for( function_index = 0;
+			     function_index < number_of_functions;
+			     function_index++ )
+			{
+				for( test_number = 0;
+				     test_number < 10000;
+				     test_number++ )
+				{
+					result = fsapfs_test_tools_info_handle_run_operation(
+					          operation,
+					          notify_stream,
+					          attempts_before_fail[ function_index ],
+					          test_number,
+					          &consumed,
+					          &error );
+
+					if( result != 1 )
+					{
+						FSAPFS_TEST_ASSERT_EQUAL_INT(
+						 "result",
+						 result,
+						 -1 );
+
+						FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+						 "error",
+						 error );
+
+						libcerror_error_free(
+						 &error );
+					}
+					if( consumed == 0 )
+					{
+						break;
+					}
+				}
+				FSAPFS_TEST_ASSERT_LESS_THAN_INT(
+				 "test_number",
+				 test_number,
+				 10000 );
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+			}
+		}
+	}
+	file_stream_close(
+	 notify_stream );
+
+	remove(
+	 "fsapfs_test_tools_info_handle.tmp" );
+
+	remove(
+	 "fsapfs_test_tools_info_handle.out" );
+
+	remove(
+	 "fsapfs_test_tools_info_handle.bodyfile" );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( notify_stream != NULL )
+	{
+		file_stream_close(
+		 notify_stream );
+	}
+	remove(
+	 "fsapfs_test_tools_info_handle.tmp" );
+
+	remove(
+	 "fsapfs_test_tools_info_handle.out" );
+
+	remove(
+	 "fsapfs_test_tools_info_handle.bodyfile" );
+
+	return( 0 );
+}
+
+/* Tests the info handle functions with values that are not valid
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_tools_info_handle_invalid_values(
+     void )
+{
+	/* The file modes of "hello.txt" and the corresponding strings in the bodyfile
+	 */
+	uint16_t file_modes[ 6 ]      = { 0x1000, 0x21ff, 0x6124, 0xa092, 0xc049, 0x4000 };
+	const char *mode_strings[ 6 ] = {
+		"|p---------|", "|crwxrwxrwx|", "|br--r--r--|", "|l-w--w--w-|", "|s--x--x--x|", "|d---------|" };
+
+	char line[ 512 ];
+
+	libcerror_error_t *error   = NULL;
+	info_handle_t *info_handle = NULL;
+	FILE *bodyfile_stream      = NULL;
+	FILE *notify_stream        = NULL;
+	uint8_t *image             = NULL;
+	size_t data_offset         = 0;
+	int found                  = 0;
+	int result                 = 0;
+	int test_number            = 0;
+
+	image = (uint8_t *) memory_allocate(
+	                     FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "image",
+	 image );
+
+	notify_stream = file_stream_open(
+	                 "fsapfs_test_tools_info_handle.out",
+	                 FILE_STREAM_BINARY_OPEN_WRITE );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "notify_stream",
+	 notify_stream );
+
+	for( test_number = 0;
+	     test_number < 6;
+	     test_number++ )
+	{
+		result = fsapfs_test_synthetic_image_build(
+		          image,
+		          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		/* The file mode of "hello.txt" is the first regular file mode 0x81a4 with 2 links
+		 */
+		for( data_offset = 7 * 4096;
+		     data_offset < ( 8 * 4096 ) - 16;
+		     data_offset++ )
+		{
+			if( ( image[ data_offset ] == 0xa4 )
+			 && ( image[ data_offset + 1 ] == 0x81 )
+			 && ( image[ data_offset - 80 + 56 ] == 2 ) )
+			{
+				break;
+			}
+		}
+		byte_stream_copy_from_uint16_little_endian(
+		 &( image[ data_offset ] ),
+		 file_modes[ test_number ] );
+
+		fsapfs_test_synthetic_image_set_block_checksum(
+		 &( image[ 7 * 4096 ] ) );
+
+		result = fsapfs_test_synthetic_image_write_file(
+		          _SYSTEM_STRING( "fsapfs_test_tools_info_handle.tmp" ),
+		          image,
+		          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = info_handle_initialize(
+		          &info_handle,
+          0,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		info_handle->notify_stream = notify_stream;
+
+		result = info_handle_set_bodyfile(
+		          info_handle,
+		          _SYSTEM_STRING( "fsapfs_test_tools_info_handle.bodyfile" ),
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = info_handle_open_input(
+		          info_handle,
+		          _SYSTEM_STRING( "fsapfs_test_tools_info_handle.tmp" ),
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = info_handle_file_entry_fprint_by_identifier(
+		          info_handle,
+		          16,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = info_handle_free(
+		          &info_handle,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		bodyfile_stream = file_stream_open(
+		                   "fsapfs_test_tools_info_handle.bodyfile",
+		                   FILE_STREAM_BINARY_OPEN_READ );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "bodyfile_stream",
+		 bodyfile_stream );
+
+		found = 0;
+
+		while( file_stream_get_string(
+		        bodyfile_stream,
+		        line,
+		        512 ) != NULL )
+		{
+			if( narrow_string_search_string(
+			     line,
+			     mode_strings[ test_number ],
+			     512 ) != NULL )
+			{
+				found = 1;
+			}
+		}
+		file_stream_close(
+		 bodyfile_stream );
+
+		bodyfile_stream = NULL;
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "found",
+		 found,
+		 1 );
+	}
+	/* Test error cases
+	 */
+	result = info_handle_initialize(
+	          &info_handle,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	info_handle->notify_stream = notify_stream;
+
+	info_handle->volume_offset = -1;
+
+	result = info_handle_open_input(
+	          info_handle,
+	          _SYSTEM_STRING( "fsapfs_test_tools_info_handle.tmp" ),
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = info_handle_free(
+	          &info_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = info_handle_initialize(
+	          &info_handle,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	info_handle->notify_stream = notify_stream;
+
+	result = info_handle_open_input(
+	          info_handle,
+	          _SYSTEM_STRING( "fsapfs_test_tools_info_handle.tmp" ),
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = info_handle_file_entry_fprint_by_path(
+	          info_handle,
+	          NULL,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* A file system index for which there is no volume
+	 */
+	info_handle->file_system_index = 2;
+
+	result = info_handle_file_system_hierarchy_fprint(
+	          info_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = info_handle_free(
+	          &info_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	file_stream_close(
+	 notify_stream );
+
+	memory_free(
+	 image );
+
+	remove(
+	 "fsapfs_test_tools_info_handle.tmp" );
+
+	remove(
+	 "fsapfs_test_tools_info_handle.out" );
+
+	remove(
+	 "fsapfs_test_tools_info_handle.bodyfile" );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( info_handle != NULL )
+	{
+		info_handle_free(
+		 &info_handle,
+		 NULL );
+	}
+	if( bodyfile_stream != NULL )
+	{
+		file_stream_close(
+		 bodyfile_stream );
+	}
+	if( notify_stream != NULL )
+	{
+		file_stream_close(
+		 notify_stream );
+	}
+	if( image != NULL )
+	{
+		memory_free(
+		 image );
+	}
+	remove(
+	 "fsapfs_test_tools_info_handle.tmp" );
+
+	remove(
+	 "fsapfs_test_tools_info_handle.out" );
+
+	remove(
+	 "fsapfs_test_tools_info_handle.bodyfile" );
+
+	return( 0 );
+}
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
 int wmain(
-     int argc FSAPFS_TEST_ATTRIBUTE_UNUSED,
-     wchar_t * const argv[] FSAPFS_TEST_ATTRIBUTE_UNUSED )
+     int argc,
+     wchar_t * const argv[] )
 #else
 int main(
-     int argc FSAPFS_TEST_ATTRIBUTE_UNUSED,
-     char * const argv[] FSAPFS_TEST_ATTRIBUTE_UNUSED )
+     int argc,
+     char * const argv[] )
 #endif
 {
-	FSAPFS_TEST_UNREFERENCED_PARAMETER( argc )
-	FSAPFS_TEST_UNREFERENCED_PARAMETER( argv )
-
+	/* With arguments only write the synthetic image, for the tests of the tools
+	 * A second argument requests an image with an encrypted volume
+	 */
+	if( argc > 1 )
+	{
+		if( fsapfs_test_tools_info_handle_write_synthetic_image(
+		     argv[ 1 ],
+		     ( argc > 2 ) ? 1 : 0 ) != 1 )
+		{
+			return( EXIT_FAILURE );
+		}
+		return( EXIT_SUCCESS );
+	}
 	FSAPFS_TEST_RUN(
 	 "info_handle_system_string_copy_from_64_bit_in_decimal",
 	 fsapfs_test_tools_info_handle_system_string_copy_from_64_bit_in_decimal );
@@ -2474,6 +3145,14 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "info_handle_operations",
 	 fsapfs_test_tools_info_handle_operations );
+
+	FSAPFS_TEST_RUN(
+	 "info_handle_failures",
+	 fsapfs_test_tools_info_handle_failures );
+
+	FSAPFS_TEST_RUN(
+	 "info_handle_invalid_values",
+	 fsapfs_test_tools_info_handle_invalid_values );
 
 	return( EXIT_SUCCESS );
 

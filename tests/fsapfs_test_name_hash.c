@@ -527,6 +527,88 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the name hash of the capital letters with a prosgegrammeni, which case fold to two letters
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_name_hash_prosgegrammeni(
+     void )
+{
+	/* U+1FBC, U+1FCC and U+1FFC and their case folded forms: U+03B1, U+03B7 and U+03C9 followed by U+03B9
+	 */
+	uint8_t utf8_strings[ 3 ][ 3 ] = {
+		{ 0xe1, 0xbe, 0xbc }, { 0xe1, 0xbf, 0x8c }, { 0xe1, 0xbf, 0xbc } };
+	uint8_t folded_utf8_strings[ 3 ][ 4 ] = {
+		{ 0xce, 0xb1, 0xce, 0xb9 }, { 0xce, 0xb7, 0xce, 0xb9 }, { 0xcf, 0x89, 0xce, 0xb9 } };
+	uint16_t utf16_strings[ 3 ] = {
+		0x1fbc, 0x1fcc, 0x1ffc };
+
+	libcerror_error_t *error    = NULL;
+	uint32_t expected_name_hash = 0;
+	uint32_t name_hash          = 0;
+	int result                  = 0;
+	int test_number             = 0;
+
+	for( test_number = 0;
+	     test_number < 3;
+	     test_number++ )
+	{
+		result = libfsapfs_name_hash_calculate_from_utf8_string(
+		          &expected_name_hash,
+		          folded_utf8_strings[ test_number ],
+		          4,
+		          1,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsapfs_name_hash_calculate_from_utf8_string(
+		          &name_hash,
+		          utf8_strings[ test_number ],
+		          3,
+		          1,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		FSAPFS_TEST_ASSERT_EQUAL_UINT32(
+		 "name_hash",
+		 name_hash,
+		 expected_name_hash );
+
+		result = libfsapfs_name_hash_calculate_from_utf16_string(
+		          &name_hash,
+		          &( utf16_strings[ test_number ] ),
+		          1,
+		          1,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		FSAPFS_TEST_ASSERT_EQUAL_UINT32(
+		 "name_hash",
+		 name_hash,
+		 expected_name_hash );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -553,6 +635,10 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_name_hash_calculate_from_utf16_string",
 	 fsapfs_test_name_hash_calculate_from_utf16_string );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_name_hash_prosgegrammeni",
+	 fsapfs_test_name_hash_prosgegrammeni );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 

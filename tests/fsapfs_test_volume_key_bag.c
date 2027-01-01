@@ -31,6 +31,7 @@
 
 #include "fsapfs_test_functions.h"
 #include "fsapfs_test_libbfio.h"
+#include "fsapfs_test_libcdata.h"
 #include "fsapfs_test_libcerror.h"
 #include "fsapfs_test_libfsapfs.h"
 #include "fsapfs_test_macros.h"
@@ -40,6 +41,7 @@
 #include "../libfsapfs/libfsapfs_definitions.h"
 #include "../libfsapfs/libfsapfs_encryption_context.h"
 #include "../libfsapfs/libfsapfs_io_handle.h"
+#include "../libfsapfs/libfsapfs_key_bag_entry.h"
 #include "../libfsapfs/libfsapfs_libcaes.h"
 #include "../libfsapfs/libfsapfs_volume_key_bag.h"
 
@@ -1113,6 +1115,460 @@ on_error:
 	return( 0 );
 }
 
+/* Writes a key bag of 256 bytes with a single entry of type 3 with 16 bytes of data
+ */
+static void fsapfs_test_volume_key_bag_build_single_entry(
+             uint8_t *data )
+{
+	uint8_t object_type[ 4 ] = { 0x73, 0x63, 0x65, 0x72 };
+
+	memory_set(
+	 data,
+	 0,
+	 256 );
+
+	memory_copy(
+	 &( data[ 24 ] ),
+	 object_type,
+	 4 );
+
+	/* The format version, number of entries and data size
+	 */
+	data[ 32 ] = 2;
+	data[ 34 ] = 1;
+	data[ 36 ] = 48;
+
+	/* The entry type and data size
+	 */
+	data[ 64 ] = 3;
+	data[ 66 ] = 16;
+
+	/* The extent
+	 */
+	data[ 72 ] = 14;
+	data[ 80 ] = 1;
+}
+
+/* Tests reading a key bag with invalid header and entry values
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_volume_key_bag_read_data_invalid_values(
+     void )
+{
+	/* The offsets and values of: header data size and size of the data
+	 */
+	int offsets[ 2 ] = {
+		37, 34 };
+	uint8_t values[ 2 ] = {
+		0x10, 1 };
+	size_t data_sizes[ 2 ] = {
+		256, 40 };
+
+	uint8_t data[ 256 ];
+
+	libcerror_error_t *error                   = NULL;
+	libfsapfs_volume_key_bag_t *volume_key_bag = NULL;
+	int result                                 = 0;
+	int test_number                            = 0;
+
+	for( test_number = 0;
+	     test_number < 2;
+	     test_number++ )
+	{
+		fsapfs_test_volume_key_bag_build_single_entry(
+		 data );
+
+		data[ offsets[ test_number ] ] = values[ test_number ];
+
+		result = libfsapfs_volume_key_bag_initialize(
+		          &volume_key_bag,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsapfs_volume_key_bag_read_data(
+		          volume_key_bag,
+		          data,
+		          data_sizes[ test_number ],
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libfsapfs_volume_key_bag_free(
+		          &volume_key_bag,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( volume_key_bag != NULL )
+	{
+		libfsapfs_volume_key_bag_free(
+		 &volume_key_bag,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests retrieving keys from a key bag with missing or invalid entries
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_volume_key_bag_invalid_entries(
+     void )
+{
+	uint8_t data[ 256 ];
+	uint8_t key[ 32 ];
+
+	libcerror_error_t *error                   = NULL;
+	libfsapfs_key_bag_entry_t *entry           = NULL;
+	libfsapfs_volume_key_bag_t *volume_key_bag = NULL;
+	int result                                 = 0;
+	int test_number                            = 0;
+
+	fsapfs_test_volume_key_bag_build_single_entry(
+	 data );
+
+	result = libfsapfs_volume_key_bag_initialize(
+	          &volume_key_bag,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_volume_key_bag_read_data(
+	          volume_key_bag,
+	          data,
+	          256,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libcdata_array_get_entry_by_index(
+	          volume_key_bag->entries_array,
+	          0,
+	          (intptr_t **) &entry,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test cases: 0: missing entry, 1: missing entries array
+	 */
+	for( test_number = 0;
+	     test_number < 2;
+	     test_number++ )
+	{
+		if( test_number == 0 )
+		{
+			result = libcdata_array_set_entry_by_index(
+			          volume_key_bag->entries_array,
+			          0,
+			          NULL,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		else
+		{
+			result = libcdata_array_free(
+			          &( volume_key_bag->entries_array ),
+			          (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_key_bag_entry_free,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		result = libfsapfs_volume_key_bag_get_volume_key(
+		          volume_key_bag,
+		          (uint8_t *) "password",
+		          8,
+		          NULL,
+		          0,
+		          key,
+		          256,
+		          &error );
+
+		if( test_number == 0 )
+		{
+			libcdata_array_set_entry_by_index(
+			 volume_key_bag->entries_array,
+			 0,
+			 (intptr_t *) entry,
+			 NULL );
+		}
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	result = libcdata_array_initialize(
+	          &( volume_key_bag->entries_array ),
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_volume_key_bag_free(
+	          &volume_key_bag,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( volume_key_bag != NULL )
+	{
+		libfsapfs_volume_key_bag_free(
+		 &volume_key_bag,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests reading a key bag of which the alignment padding of the entry exceeds the data
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_volume_key_bag_read_data_padding(
+     void )
+{
+	uint8_t data[ 256 ];
+
+	libcerror_error_t *error                   = NULL;
+	libfsapfs_volume_key_bag_t *volume_key_bag = NULL;
+	int result                                 = 0;
+
+	/* An entry with 18 bytes of data ends at offset 90, its padding ends at offset 96
+	 */
+	fsapfs_test_volume_key_bag_build_single_entry(
+	 data );
+
+	data[ 66 ] = 18;
+
+	result = libfsapfs_volume_key_bag_initialize(
+	          &volume_key_bag,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_volume_key_bag_read_data(
+	          volume_key_bag,
+	          data,
+	          92,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_volume_key_bag_free(
+	          &volume_key_bag,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( volume_key_bag != NULL )
+	{
+		libfsapfs_volume_key_bag_free(
+		 &volume_key_bag,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests reading data with failing memory functions
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_volume_key_bag_memory_failures(
+     void )
+{
+	uint8_t data[ 256 ];
+
+	int *attempts_before_fail[ 3 ] = {
+		&fsapfs_test_malloc_attempts_before_fail,
+		&fsapfs_test_memset_attempts_before_fail,
+		&fsapfs_test_memcpy_attempts_before_fail };
+
+	libcerror_error_t *error                   = NULL;
+	libfsapfs_volume_key_bag_t *volume_key_bag = NULL;
+	int function_index                         = 0;
+	int result                                 = 0;
+	int test_number                            = 0;
+
+	fsapfs_test_volume_key_bag_build_single_entry(
+	 data );
+
+	for( function_index = 0;
+	     function_index < 3;
+	     function_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 1000;
+		     test_number++ )
+		{
+			result = libfsapfs_volume_key_bag_initialize(
+			          &volume_key_bag,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			*( attempts_before_fail[ function_index ] ) = test_number;
+
+			result = libfsapfs_volume_key_bag_read_data(
+			          volume_key_bag,
+			          data,
+			          256,
+			          &error );
+
+			if( *( attempts_before_fail[ function_index ] ) != -1 )
+			{
+				*( attempts_before_fail[ function_index ] ) = -1;
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				result = libfsapfs_volume_key_bag_free(
+				          &volume_key_bag,
+				          &error );
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				break;
+			}
+			/* A function that does not use the result of the failing call succeeds
+			 */
+			if( result != 1 )
+			{
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+			}
+			result = libfsapfs_volume_key_bag_free(
+			          &volume_key_bag,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		FSAPFS_TEST_ASSERT_LESS_THAN_INT(
+		 "test_number",
+		 test_number,
+		 1000 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( volume_key_bag != NULL )
+	{
+		libfsapfs_volume_key_bag_free(
+		 &volume_key_bag,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -1151,6 +1607,26 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_volume_key_bag_get_volume_key",
 	 fsapfs_test_volume_key_bag_get_volume_key );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_volume_key_bag_read_data_invalid_values",
+	 fsapfs_test_volume_key_bag_read_data_invalid_values );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_volume_key_bag_invalid_entries",
+	 fsapfs_test_volume_key_bag_invalid_entries );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_volume_key_bag_read_data_padding",
+	 fsapfs_test_volume_key_bag_read_data_padding );
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_volume_key_bag_memory_failures",
+	 fsapfs_test_volume_key_bag_memory_failures );
+
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 

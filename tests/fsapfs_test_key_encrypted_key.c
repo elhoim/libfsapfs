@@ -2429,6 +2429,279 @@ on_error:
 	return( 0 );
 }
 
+/* A key encrypted key with an HMAC and a wrapped KEK object
+ */
+uint8_t fsapfs_test_key_encrypted_key_attributes_data1[ 139 ] = {
+	0x30, 0x81, 0x88, 0x81, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	0x00, 0x00, 0x00, 0x00, 0x00, 0xa3, 0x81, 0x63, 0x81, 0x10, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
+	0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x82, 0x08, 0x02, 0x00, 0x00, 0x00,
+	0x00, 0x00, 0x00, 0x00, 0x83, 0x28, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22,
+	0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22,
+	0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x84, 0x02,
+	0x01, 0x00, 0x85, 0x10, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33,
+	0x33, 0x33, 0x33, 0x33, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+
+/* Tests reading a key encrypted key with attributes that are not supported
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_key_encrypted_key_read_data_attributes(
+     void )
+{
+	/* The offsets and values of: extended size, object data size, object tag, HMAC attribute size,
+	 * KEK attribute size, wrapped KEK object size and tag, identifier size, metadata size,
+	 * wrapped KEK size, number of iterations size and salt size
+	 */
+	int offsets[ 13 ] = {
+		1, 2, 0, 4, 3, 39, 37, 41, 59, 69, 111, 111, 115 };
+	uint8_t values[ 13 ] = {
+		0x80, 0xff, 0x31, 0x1f, 0x82, 0x00, 0xa4, 0x0f, 0x09, 0x27, 0x00, 0x09, 0x0f };
+
+	uint8_t data[ 139 ];
+
+	libcerror_error_t *error                         = NULL;
+	libfsapfs_key_encrypted_key_t *key_encrypted_key = NULL;
+	int result                                       = 0;
+	int test_number                                  = 0;
+
+	result = libfsapfs_key_encrypted_key_initialize(
+	          &key_encrypted_key,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_key_encrypted_key_read_data(
+	          key_encrypted_key,
+	          fsapfs_test_key_encrypted_key_attributes_data1,
+	          139,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_EQUAL_UINT64(
+	 "number_of_iterations",
+	 key_encrypted_key->number_of_iterations,
+	 (uint64_t) 256 );
+
+	FSAPFS_TEST_ASSERT_EQUAL_UINT32(
+	 "flags",
+	 key_encrypted_key->flags,
+	 (uint32_t) 2 );
+
+	FSAPFS_TEST_ASSERT_EQUAL_UINT8(
+	 "identifier[ 15 ]",
+	 key_encrypted_key->identifier[ 15 ],
+	 0x11 );
+
+	FSAPFS_TEST_ASSERT_EQUAL_UINT8(
+	 "wrapped_kek[ 39 ]",
+	 key_encrypted_key->wrapped_kek[ 39 ],
+	 0x22 );
+
+	FSAPFS_TEST_ASSERT_EQUAL_UINT8(
+	 "salt[ 15 ]",
+	 key_encrypted_key->salt[ 15 ],
+	 0x33 );
+
+	result = libfsapfs_key_encrypted_key_free(
+	          &key_encrypted_key,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( test_number = 0;
+	     test_number < 13;
+	     test_number++ )
+	{
+		memory_copy(
+		 data,
+		 fsapfs_test_key_encrypted_key_attributes_data1,
+		 139 );
+
+		data[ offsets[ test_number ] ] = values[ test_number ];
+
+		/* End the attributes directly after the wrapped KEK that is too small
+		 */
+		if( offsets[ test_number ] == 69 )
+		{
+			data[ 109 ] = 0;
+			data[ 110 ] = 0;
+		}
+		result = libfsapfs_key_encrypted_key_initialize(
+		          &key_encrypted_key,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsapfs_key_encrypted_key_read_data(
+		          key_encrypted_key,
+		          data,
+		          139,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libfsapfs_key_encrypted_key_free(
+		          &key_encrypted_key,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( key_encrypted_key != NULL )
+	{
+		libfsapfs_key_encrypted_key_free(
+		 &key_encrypted_key,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests reading data with failing memory functions
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_key_encrypted_key_memory_failures(
+     void )
+{
+	int *attempts_before_fail[ 3 ] = {
+		&fsapfs_test_malloc_attempts_before_fail,
+		&fsapfs_test_memset_attempts_before_fail,
+		&fsapfs_test_memcpy_attempts_before_fail };
+
+	libcerror_error_t *error                         = NULL;
+	libfsapfs_key_encrypted_key_t *key_encrypted_key = NULL;
+	int function_index                               = 0;
+	int result                                       = 0;
+	int test_number                                  = 0;
+
+	for( function_index = 0;
+	     function_index < 3;
+	     function_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 1000;
+		     test_number++ )
+		{
+			result = libfsapfs_key_encrypted_key_initialize(
+			          &key_encrypted_key,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			*( attempts_before_fail[ function_index ] ) = test_number;
+
+			result = libfsapfs_key_encrypted_key_read_data(
+			          key_encrypted_key,
+			          fsapfs_test_key_encrypted_key_attributes_data1,
+			          139,
+			          &error );
+
+			if( *( attempts_before_fail[ function_index ] ) != -1 )
+			{
+				*( attempts_before_fail[ function_index ] ) = -1;
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				result = libfsapfs_key_encrypted_key_free(
+				          &key_encrypted_key,
+				          &error );
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				break;
+			}
+			/* A function that does not use the result of the failing call succeeds
+			 */
+			if( result != 1 )
+			{
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+			}
+			result = libfsapfs_key_encrypted_key_free(
+			          &key_encrypted_key,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		FSAPFS_TEST_ASSERT_LESS_THAN_INT(
+		 "test_number",
+		 test_number,
+		 1000 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( key_encrypted_key != NULL )
+	{
+		libfsapfs_key_encrypted_key_free(
+		 &key_encrypted_key,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -2467,6 +2740,18 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_key_encrypted_key_unlock_with_password",
 	 fsapfs_test_key_encrypted_key_unlock_with_password );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_key_encrypted_key_read_data_attributes",
+	 fsapfs_test_key_encrypted_key_read_data_attributes );
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_key_encrypted_key_memory_failures",
+	 fsapfs_test_key_encrypted_key_memory_failures );
+
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 

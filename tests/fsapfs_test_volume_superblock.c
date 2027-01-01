@@ -1223,6 +1223,218 @@ on_error:
 	return( 0 );
 }
 
+/* Tests reading a volume superblock with unsupported values
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_volume_superblock_invalid_arguments(
+     void )
+{
+	uint8_t checksum_data[ 4096 ];
+	uint8_t signature_data[ 4096 ];
+	uint8_t subtype_data[ 4096 ];
+	libcerror_error_t *error                         = NULL;
+	libfsapfs_volume_superblock_t *volume_superblock = NULL;
+	int result                                       = 0;
+	int test_number                                  = 0;
+
+	result = libfsapfs_volume_superblock_initialize(
+	          &volume_superblock,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	memory_copy(
+	 checksum_data,
+	 fsapfs_test_volume_superblock_data1,
+	 4096 );
+
+	memory_copy(
+	 signature_data,
+	 fsapfs_test_volume_superblock_data1,
+	 4096 );
+
+	memory_copy(
+	 subtype_data,
+	 fsapfs_test_volume_superblock_data1,
+	 4096 );
+
+	checksum_data[ 0 ]   ^= 0xff;
+	signature_data[ 32 ] ^= 0xff;
+	subtype_data[ 28 ]    = 0x01;
+
+	for( test_number = 0;
+	     test_number < 3;
+	     test_number++ )
+	{
+		switch( test_number )
+		{
+			case 0:
+				result = libfsapfs_volume_superblock_read_data( volume_superblock, subtype_data, 4096, 0, &error );
+				break;
+
+			case 1:
+				result = libfsapfs_volume_superblock_read_data( volume_superblock, signature_data, 4096, 0, &error );
+				break;
+
+			case 2:
+				result = libfsapfs_volume_superblock_read_data( volume_superblock, checksum_data, 4096, 0, &error );
+				break;
+		}
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	result = libfsapfs_volume_superblock_free(
+	          &volume_superblock,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( volume_superblock != NULL )
+	{
+		libfsapfs_volume_superblock_free(
+		 &volume_superblock,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests reading data with failing memory functions
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_volume_superblock_memory_failures(
+     void )
+{
+	int *attempts_before_fail[ 3 ] = {
+		&fsapfs_test_malloc_attempts_before_fail,
+		&fsapfs_test_memset_attempts_before_fail,
+		&fsapfs_test_memcpy_attempts_before_fail };
+
+	libcerror_error_t *error                         = NULL;
+	libfsapfs_volume_superblock_t *volume_superblock = NULL;
+	int function_index                               = 0;
+	int result                                       = 0;
+	int test_number                                  = 0;
+
+	for( function_index = 0;
+	     function_index < 3;
+	     function_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 1000;
+		     test_number++ )
+		{
+			result = libfsapfs_volume_superblock_initialize(
+			          &volume_superblock,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			*( attempts_before_fail[ function_index ] ) = test_number;
+
+			result = libfsapfs_volume_superblock_read_data(
+			          volume_superblock,
+			          fsapfs_test_volume_superblock_data1,
+			          4096,
+			          0,
+			          &error );
+
+			if( *( attempts_before_fail[ function_index ] ) != -1 )
+			{
+				*( attempts_before_fail[ function_index ] ) = -1;
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				result = libfsapfs_volume_superblock_free(
+				          &volume_superblock,
+				          &error );
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				break;
+			}
+			/* A function that does not use the result of the failing call succeeds
+			 */
+			if( result != 1 )
+			{
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+			}
+			result = libfsapfs_volume_superblock_free(
+			          &volume_superblock,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		FSAPFS_TEST_ASSERT_LESS_THAN_INT(
+		 "test_number",
+		 test_number,
+		 1000 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( volume_superblock != NULL )
+	{
+		libfsapfs_volume_superblock_free(
+		 &volume_superblock,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -1261,6 +1473,18 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_volume_superblock_getters",
 	 fsapfs_test_volume_superblock_getters );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_volume_superblock_invalid_arguments",
+	 fsapfs_test_volume_superblock_invalid_arguments );
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_volume_superblock_memory_failures",
+	 fsapfs_test_volume_superblock_memory_failures );
+
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 

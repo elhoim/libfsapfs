@@ -1479,6 +1479,361 @@ on_error:
 	return( 0 );
 }
 
+/* Tests reading inode values with extended fields
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_inode_read_value_data_extended_fields(
+     void )
+{
+	/* The number of extended fields, their types and value data sizes and the size of the data:
+	 * no room for the extended field header, for the field descriptors and for the values,
+	 * a value without data, values that are too large or too small, 2 names and an unsupported type
+	 */
+	uint16_t number_of_fields[ 10 ] = { 0, 1, 8, 1, 1, 1, 1, 2, 1, 1 };
+	uint8_t types[ 10 ]             = { 4, 4, 4, 4, 4, 8, 14, 4, 9, 14 };
+	uint16_t value_sizes[ 10 ]      = { 8, 8, 8, 0, 200, 8, 8, 8, 8, 2 };
+	size_t data_sizes[ 10 ]         = { 94, 98, 108, 104, 104, 108, 108, 120, 108, 108 };
+
+	uint8_t data[ 128 ];
+
+	libcerror_error_t *error   = NULL;
+	libfsapfs_inode_t *inode   = NULL;
+	uint32_t device_identifier = 0;
+	int result                 = 0;
+	int test_number            = 0;
+
+	/* Test regular cases: a device identifier
+	 */
+	memory_set(
+	 data,
+	 0,
+	 128 );
+
+	/* The file mode of a character device
+	 */
+	data[ 80 ]  = 0xb6;
+	data[ 81 ]  = 0x21;
+	data[ 92 ]  = 1;
+	data[ 96 ]  = 14;
+	data[ 98 ]  = 4;
+	data[ 100 ] = 5;
+	data[ 103 ] = 3;
+
+	result = libfsapfs_inode_initialize(
+	          &inode,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_inode_read_value_data(
+	          inode,
+	          data,
+	          108,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_inode_get_device_identifier(
+	          inode,
+	          &device_identifier,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_EQUAL_UINT32(
+	 "device_identifier",
+	 device_identifier,
+	 (uint32_t) 0x03000005UL );
+
+	result = libfsapfs_inode_free(
+	          &inode,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test error cases
+	 */
+	for( test_number = 0;
+	     test_number < 10;
+	     test_number++ )
+	{
+		memory_set(
+		 data,
+		 0,
+		 128 );
+
+		data[ 92 ] = (uint8_t) number_of_fields[ test_number ];
+		data[ 96 ] = types[ test_number ];
+		data[ 98 ] = (uint8_t) value_sizes[ test_number ];
+
+		/* The second field descriptor is also a name
+		 */
+		if( number_of_fields[ test_number ] == 2 )
+		{
+			data[ 100 ] = 4;
+			data[ 102 ] = 8;
+		}
+
+		result = libfsapfs_inode_initialize(
+		          &inode,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsapfs_inode_read_value_data(
+		          inode,
+		          data,
+		          data_sizes[ test_number ],
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libfsapfs_inode_free(
+		          &inode,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( inode != NULL )
+	{
+		libfsapfs_inode_free(
+		 &inode,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests the functions with invalid arguments and values
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_inode_invalid_arguments(
+     void )
+{
+	uint8_t data[ 92 ]       = { 0 };
+	libcerror_error_t *error = NULL;
+	libfsapfs_inode_t *inode = NULL;
+	int result               = 0;
+
+	result = libfsapfs_inode_initialize(
+	          &inode,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_inode_read_value_data(
+	          inode,
+	          NULL,
+	          92,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_inode_read_value_data(
+	          inode,
+	          data,
+	          91,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_inode_free(
+	          &inode,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( inode != NULL )
+	{
+		libfsapfs_inode_free(
+		 &inode,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests reading data with failing memory functions
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_inode_memory_failures(
+     void )
+{
+	int *attempts_before_fail[ 3 ] = {
+		&fsapfs_test_malloc_attempts_before_fail,
+		&fsapfs_test_memset_attempts_before_fail,
+		&fsapfs_test_memcpy_attempts_before_fail };
+
+	libcerror_error_t *error = NULL;
+	libfsapfs_inode_t *inode = NULL;
+	int function_index       = 0;
+	int result               = 0;
+	int test_number          = 0;
+
+	for( function_index = 0;
+	     function_index < 3;
+	     function_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 1000;
+		     test_number++ )
+		{
+			result = libfsapfs_inode_initialize(
+			          &inode,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			*( attempts_before_fail[ function_index ] ) = test_number;
+
+			result = libfsapfs_inode_read_value_data(
+			          inode,
+			          fsapfs_test_inode_value_data1,
+			          160,
+			          &error );
+
+			if( *( attempts_before_fail[ function_index ] ) != -1 )
+			{
+				*( attempts_before_fail[ function_index ] ) = -1;
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				result = libfsapfs_inode_free(
+				          &inode,
+				          &error );
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				break;
+			}
+			/* A function that does not use the result of the failing call succeeds
+			 */
+			if( result != 1 )
+			{
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+			}
+			result = libfsapfs_inode_free(
+			          &inode,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		FSAPFS_TEST_ASSERT_LESS_THAN_INT(
+		 "test_number",
+		 test_number,
+		 1000 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( inode != NULL )
+	{
+		libfsapfs_inode_free(
+		 &inode,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -1517,6 +1872,22 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_inode_getters",
 	 fsapfs_test_inode_getters );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_inode_read_value_data_extended_fields",
+	 fsapfs_test_inode_read_value_data_extended_fields );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_inode_invalid_arguments",
+	 fsapfs_test_inode_invalid_arguments );
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_inode_memory_failures",
+	 fsapfs_test_inode_memory_failures );
+
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 

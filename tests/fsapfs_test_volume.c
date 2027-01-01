@@ -30,9 +30,11 @@
 #include <stdlib.h>
 #endif
 
+#include "fsapfs_test_encrypted_image.h"
 #include "fsapfs_test_extern.h"
 #include "fsapfs_test_functions.h"
 #include "fsapfs_test_getopt.h"
+#include "fsapfs_test_libbfio.h"
 #include "fsapfs_test_libcerror.h"
 #include "fsapfs_test_libclocale.h"
 #include "fsapfs_test_libfsapfs.h"
@@ -2305,6 +2307,1760 @@ on_error:
 	return( 0 );
 }
 
+#if defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT )
+
+#define FSAPFS_TEST_VOLUME_NUMBER_OF_PASSWORD_TYPES	4
+
+/* Sets a password of the volume
+ * Password types: 0: UTF-8 user, 1: UTF-16 user, 2: UTF-8 recovery, 3: UTF-16 recovery
+ * Returns the result of the set password function
+ */
+static int fsapfs_test_volume_set_password_by_type(
+            libfsapfs_volume_t *volume,
+            int password_type,
+            const char *password,
+            size_t password_length,
+            libcerror_error_t **error )
+{
+	uint16_t utf16_password[ 16 ];
+
+	size_t password_index = 0;
+
+	for( password_index = 0;
+	     password_index < password_length;
+	     password_index++ )
+	{
+		utf16_password[ password_index ] = (uint16_t) password[ password_index ];
+	}
+	switch( password_type )
+	{
+		case 0:
+			return( libfsapfs_volume_set_utf8_password(
+			         volume, (uint8_t *) password, password_length, error ) );
+
+		case 1:
+			return( libfsapfs_volume_set_utf16_password(
+			         volume, utf16_password, password_length, error ) );
+
+		case 2:
+			return( libfsapfs_volume_set_utf8_recovery_password(
+			         volume, (uint8_t *) password, password_length, error ) );
+	}
+	return( libfsapfs_volume_set_utf16_recovery_password(
+	         volume, utf16_password, password_length, error ) );
+}
+
+/* Opens the encrypted image, unlocks the volume and reads the file and extended attribute data
+ * If attempts_before_fail is not NULL it is set to test_number before the volume is opened
+ * Returns 1 if successful, 0 if the volume could not be unlocked or -1 on error
+ */
+static int fsapfs_test_volume_unlock_and_read(
+            uint8_t *image,
+            int password_type,
+            const char *password,
+            int *attempts_before_fail,
+            int test_number,
+            int *consumed,
+            libcerror_error_t **error )
+{
+	uint8_t data[ 32 ];
+
+	libbfio_handle_t *file_io_handle                   = NULL;
+	libfsapfs_container_t *container                   = NULL;
+	libfsapfs_extended_attribute_t *extended_attribute = NULL;
+	libfsapfs_file_entry_t *file_entry                 = NULL;
+	libfsapfs_volume_t *volume                         = NULL;
+	int result                                         = -1;
+	int unlock_result                                  = 0;
+
+	*consumed = 0;
+
+	if( ( fsapfs_test_open_file_io_handle(
+	       &file_io_handle,
+	       image,
+	       FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+	       error ) != 1 )
+	 || ( libfsapfs_container_initialize(
+	       &container,
+	       error ) != 1 )
+	 || ( libfsapfs_container_open_file_io_handle(
+	       container,
+	       file_io_handle,
+	       LIBFSAPFS_OPEN_READ,
+	       error ) != 1 ) )
+	{
+		goto on_exit;
+	}
+	if( attempts_before_fail != NULL )
+	{
+		*attempts_before_fail = test_number;
+	}
+	if( ( libfsapfs_container_get_volume_by_index(
+	       container,
+	       0,
+	       &volume,
+	       error ) != 1 )
+	 || ( libfsapfs_volume_is_locked(
+	       volume,
+	       error ) != 1 )
+	 || ( fsapfs_test_volume_set_password_by_type(
+	       volume,
+	       password_type,
+	       password,
+	       narrow_string_length(
+	        password ),
+	       error ) != 1 ) )
+	{
+		goto on_exit;
+	}
+	unlock_result = libfsapfs_volume_unlock(
+	                 volume,
+	                 error );
+
+	if( unlock_result != 1 )
+	{
+		result = unlock_result;
+
+		goto on_exit;
+	}
+	if( ( libfsapfs_volume_is_locked(
+	       volume,
+	       error ) != 0 )
+	 || ( libfsapfs_volume_get_file_entry_by_utf8_path(
+	       volume,
+	       (uint8_t *) "/hello.txt",
+	       10,
+	       &file_entry,
+	       error ) != 1 )
+	 || ( libfsapfs_file_entry_read_buffer_at_offset(
+	       file_entry,
+	       data,
+	       13,
+	       0,
+	       error ) != 13 )
+	 || ( memory_compare(
+	       data,
+	       "Hello, APFS!\n",
+	       13 ) != 0 )
+	 || ( libfsapfs_file_entry_get_extended_attribute_by_utf8_name(
+	       file_entry,
+	       (uint8_t *) "com.test.stream",
+	       15,
+	       &extended_attribute,
+	       error ) != 1 )
+	 || ( libfsapfs_extended_attribute_read_buffer_at_offset(
+	       extended_attribute,
+	       data,
+	       16,
+	       0,
+	       error ) != 16 )
+	 || ( memory_compare(
+	       data,
+	       "StreamXattrData!",
+	       16 ) != 0 ) )
+	{
+		goto on_exit;
+	}
+	result = 1;
+
+on_exit:
+	if( attempts_before_fail != NULL )
+	{
+		*consumed             = ( *attempts_before_fail == -1 );
+		*attempts_before_fail = -1;
+	}
+	if( extended_attribute != NULL )
+	{
+		libfsapfs_extended_attribute_free(
+		 &extended_attribute,
+		 NULL );
+	}
+	if( file_entry != NULL )
+	{
+		libfsapfs_file_entry_free(
+		 &file_entry,
+		 NULL );
+	}
+	if( volume != NULL )
+	{
+		libfsapfs_volume_free(
+		 &volume,
+		 NULL );
+	}
+	if( container != NULL )
+	{
+		libfsapfs_container_free(
+		 &container,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	return( result );
+}
+
+/* Tests unlocking an encrypted volume
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_volume_unlock_encrypted(
+     void )
+{
+	uint32_t kek_flags[ 3 ]  = { 0, 2, 0 };
+
+	int *attempts_before_fail[ 3 ];
+
+	libcerror_error_t *error = NULL;
+	uint8_t *image           = NULL;
+	int consumed             = 0;
+	int flags_index          = 0;
+	int function_index       = 0;
+	int number_of_functions  = 0;
+	int password_type        = 0;
+	int result               = 0;
+	int test_number          = 0;
+
+#if defined( HAVE_FSAPFS_TEST_RWLOCK_HOOK )
+	attempts_before_fail[ number_of_functions++ ] = &fsapfs_test_pthread_rwlock_rdlock_attempts_before_fail;
+	attempts_before_fail[ number_of_functions++ ] = &fsapfs_test_pthread_rwlock_wrlock_attempts_before_fail;
+#if defined( HAVE_PTHREAD_RWLOCK_UNLOCK_HOOK )
+	attempts_before_fail[ number_of_functions++ ] = &fsapfs_test_pthread_rwlock_unlock_attempts_before_fail;
+#endif
+#endif
+	image = (uint8_t *) memory_allocate(
+	                     FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "image",
+	 image );
+
+	/* Test regular cases with AES-256 and AES-128 key wrapping and with an encrypted
+	 * container key bag
+	 */
+	for( flags_index = 0;
+	     flags_index < 3;
+	     flags_index++ )
+	{
+		result = fsapfs_test_encrypted_image_build(
+		          image,
+		          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+		          kek_flags[ flags_index ],
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		if( flags_index == 2 )
+		{
+			result = fsapfs_test_encrypted_image_encrypt_container_key_bag(
+			          image,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		for( password_type = 0;
+		     password_type < FSAPFS_TEST_VOLUME_NUMBER_OF_PASSWORD_TYPES;
+		     password_type++ )
+		{
+			result = fsapfs_test_volume_unlock_and_read(
+			          image,
+			          password_type,
+			          "password",
+			          NULL,
+			          0,
+			          &consumed,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			FSAPFS_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+
+			/* A wrong password does not unlock the volume
+			 */
+			result = fsapfs_test_volume_unlock_and_read(
+			          image,
+			          password_type,
+			          "wrong",
+			          NULL,
+			          0,
+			          &consumed,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 0 );
+
+			FSAPFS_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+		}
+		/* Test error cases with a read/write lock function failing at every call
+		 */
+		for( function_index = 0;
+		     function_index < number_of_functions;
+		     function_index++ )
+		{
+			for( test_number = 0;
+			     test_number < 10000;
+			     test_number++ )
+			{
+				result = fsapfs_test_volume_unlock_and_read(
+				          image,
+				          0,
+				          "password",
+				          attempts_before_fail[ function_index ],
+				          test_number,
+				          &consumed,
+				          &error );
+
+				if( result != 1 )
+				{
+					FSAPFS_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 -1 );
+
+					FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+					 "error",
+					 error );
+
+					libcerror_error_free(
+					 &error );
+				}
+				if( consumed == 0 )
+				{
+					break;
+				}
+			}
+			FSAPFS_TEST_ASSERT_LESS_THAN_INT(
+			 "test_number",
+			 test_number,
+			 10000 );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+	}
+	/* Test error cases with damaged key bags
+	 */
+	image[ ( 14 * 4096 ) + 20 ] ^= 0xff;
+
+	result = fsapfs_test_volume_unlock_and_read(
+	          image,
+	          0,
+	          "password",
+	          NULL,
+	          0,
+	          &consumed,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = fsapfs_test_encrypted_image_build(
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	image[ ( 11 * 4096 ) + 20 ] ^= 0xff;
+
+	result = fsapfs_test_volume_unlock_and_read(
+	          image,
+	          0,
+	          "password",
+	          NULL,
+	          0,
+	          &consumed,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	memory_free(
+	 image );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( image != NULL )
+	{
+		memory_free(
+		 image );
+	}
+	return( 0 );
+}
+
+/* Tests functions on a volume that is not in the expected state and volume superblock values
+ * that are not supported
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_volume_states(
+     void )
+{
+	/* Values in the volume object map and superblock that are not supported: missing object map
+	 * block number, missing object map B-tree block number, missing file system root object identifier
+	 */
+	int damaged_offsets[ 3 ] = {
+		4 * 4096 + 128, 5 * 4096 + 48, 4 * 4096 + 136 };
+
+	uint16_t utf16_path[ 2 ]                          = { '/', 0 };
+
+	uint8_t uuid[ 16 ];
+	intptr_t **members[ 7 ];
+
+	libbfio_handle_t *file_io_handle             = NULL;
+	libcerror_error_t *error                     = NULL;
+	libfsapfs_container_t *container             = NULL;
+	libfsapfs_file_entry_t *file_entry           = NULL;
+	libfsapfs_internal_volume_t *internal_volume = NULL;
+	libfsapfs_io_handle_t *io_handle             = NULL;
+	libfsapfs_snapshot_t *snapshot               = NULL;
+	libfsapfs_volume_t *volume                   = NULL;
+	uint8_t *image                               = NULL;
+	uint64_t compatible_flags                    = 0;
+	uint64_t incompatible_flags                  = 0;
+	uint64_t read_only_flags                     = 0;
+	int result                                   = 0;
+	int test_number                              = 0;
+
+	result = libfsapfs_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_memory_range_initialize(
+	          &file_io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test initialize without IO handle and file IO handle
+	 */
+	result = libfsapfs_volume_initialize(
+	          &volume,
+	          NULL,
+	          file_io_handle,
+	          NULL,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_volume_initialize(
+	          &volume,
+	          io_handle,
+	          NULL,
+	          NULL,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_volume_initialize(
+	          &volume,
+	          io_handle,
+	          file_io_handle,
+	          NULL,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	internal_volume = (libfsapfs_internal_volume_t *) volume;
+
+	/* Test functions on a volume that was not opened
+	 */
+	for( test_number = 0;
+	     test_number < 8;
+	     test_number++ )
+	{
+		switch( test_number )
+		{
+			case 0:
+				result = libfsapfs_volume_get_features_flags(
+				          volume, &compatible_flags, &incompatible_flags, &read_only_flags, &error );
+				break;
+
+			case 1:
+				result = libfsapfs_volume_get_identifier(
+				          volume, uuid, 16, &error );
+				break;
+
+			case 2:
+				result = libfsapfs_volume_get_root_directory(
+				          volume, &file_entry, &error );
+				break;
+
+			case 3:
+				result = libfsapfs_volume_get_file_entry_by_identifier(
+				          volume, 2, &file_entry, &error );
+				break;
+
+			case 4:
+				result = libfsapfs_volume_get_file_entry_by_utf8_path(
+				          volume, (uint8_t *) "/", 1, &file_entry, &error );
+				break;
+
+			case 5:
+				result = libfsapfs_volume_get_file_entry_by_utf16_path(
+				          volume, utf16_path, 1, &file_entry, &error );
+				break;
+
+			case 6:
+				result = libfsapfs_internal_volume_unlock(
+				          internal_volume, &error );
+				break;
+
+			case 7:
+				result = libfsapfs_internal_volume_get_file_system(
+				          internal_volume, &error );
+				break;
+		}
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NULL(
+		 "file_entry",
+		 file_entry );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Test the internal functions with invalid arguments
+	 */
+	result = libfsapfs_internal_volume_open_read(
+	          NULL,
+	          file_io_handle,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_internal_volume_close(
+	          NULL,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_internal_volume_unlock(
+	          NULL,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_internal_volume_get_file_system(
+	          NULL,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	internal_volume->io_handle = NULL;
+
+	result = libfsapfs_internal_volume_open_read(
+	          internal_volume,
+	          file_io_handle,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_internal_volume_close(
+	          internal_volume,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	internal_volume->io_handle = io_handle;
+
+	/* The read function requires that no values are set
+	 */
+	members[ 0 ] = (intptr_t **) &( internal_volume->superblock );
+	members[ 1 ] = (intptr_t **) &( internal_volume->container_data_block_vector );
+	members[ 2 ] = (intptr_t **) &( internal_volume->object_map_btree );
+	members[ 3 ] = (intptr_t **) &( internal_volume->snapshot_metadata_tree );
+	members[ 4 ] = (intptr_t **) &( internal_volume->key_bag );
+	members[ 5 ] = (intptr_t **) &( internal_volume->encryption_context );
+	members[ 6 ] = (intptr_t **) &( internal_volume->file_system_data_block_vector );
+
+	for( test_number = 0;
+	     test_number < 7;
+	     test_number++ )
+	{
+		*( members[ test_number ] ) = (intptr_t *) 0x12345678UL;
+
+		result = libfsapfs_internal_volume_open_read(
+		          internal_volume,
+		          file_io_handle,
+		          0,
+		          &error );
+
+		*( members[ test_number ] ) = NULL;
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	result = libfsapfs_volume_free(
+	          &volume,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	image = (uint8_t *) memory_allocate(
+	                     FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "image",
+	 image );
+
+	/* Test error cases with unsupported values
+	 */
+	for( test_number = 0;
+	     test_number < 3;
+	     test_number++ )
+	{
+		result = fsapfs_test_synthetic_image_build(
+		          image,
+		          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		image[ damaged_offsets[ test_number ] ]     = 0;
+		image[ damaged_offsets[ test_number ] + 1 ] = 0;
+
+		fsapfs_test_synthetic_image_set_block_checksum(
+		 &( image[ damaged_offsets[ test_number ] & ~( 4095 ) ] ) );
+
+		result = fsapfs_test_open_file_io_handle(
+		          &file_io_handle,
+		          image,
+		          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsapfs_container_initialize(
+		          &container,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsapfs_container_open_file_io_handle(
+		          container,
+		          file_io_handle,
+		          LIBFSAPFS_OPEN_READ,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsapfs_container_get_volume_by_index(
+		          container,
+		          0,
+		          &volume,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NULL(
+		 "volume",
+		 volume );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libfsapfs_container_free(
+		          &container,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libbfio_handle_free(
+		          &file_io_handle,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	/* Test functions that require an unlocked volume and an empty output value on an
+	 * encrypted volume
+	 */
+	result = fsapfs_test_encrypted_image_build(
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = fsapfs_test_open_file_io_handle(
+	          &file_io_handle,
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_container_initialize(
+	          &container,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_container_open_file_io_handle(
+	          container,
+	          file_io_handle,
+	          LIBFSAPFS_OPEN_READ,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_container_get_volume_by_index(
+	          container,
+	          0,
+	          &volume,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( test_number = 0;
+	     test_number < 3;
+	     test_number++ )
+	{
+		switch( test_number )
+		{
+			case 0:
+				result = libfsapfs_volume_get_file_entry_by_identifier(
+				          volume, 2, &file_entry, &error );
+				break;
+
+			case 1:
+				result = libfsapfs_volume_get_file_entry_by_utf8_path(
+				          volume, (uint8_t *) "/", 1, &file_entry, &error );
+				break;
+
+			case 2:
+				result = libfsapfs_volume_get_file_entry_by_utf16_path(
+				          volume, utf16_path, 1, &file_entry, &error );
+				break;
+		}
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NULL(
+		 "file_entry",
+		 file_entry );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	result = libfsapfs_volume_set_utf8_password(
+	          volume,
+	          (uint8_t *) "password",
+	          8,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_volume_unlock(
+	          volume,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	file_entry = (libfsapfs_file_entry_t *) 0x12345678UL;
+
+	result = libfsapfs_volume_get_file_entry_by_utf8_path(
+	          volume,
+	          (uint8_t *) "/",
+	          1,
+	          &file_entry,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_volume_get_file_entry_by_utf16_path(
+	          volume,
+	          utf16_path,
+	          1,
+	          &file_entry,
+	          &error );
+
+	file_entry = NULL;
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	snapshot = (libfsapfs_snapshot_t *) 0x12345678UL;
+
+	result = libfsapfs_volume_get_snapshot_by_index(
+	          volume,
+	          0,
+	          &snapshot,
+	          &error );
+
+	snapshot = NULL;
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_volume_free(
+	          &volume,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_container_free(
+	          &container,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	memory_free(
+	 image );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( volume != NULL )
+	{
+		libfsapfs_volume_free(
+		 &volume,
+		 NULL );
+	}
+	if( container != NULL )
+	{
+		libfsapfs_container_free(
+		 &container,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libfsapfs_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	if( image != NULL )
+	{
+		memory_free(
+		 image );
+	}
+	return( 0 );
+}
+
+/* Opens the volume of an image
+ * Returns 1 if successful or -1 on error
+ */
+static int fsapfs_test_volume_open_image(
+            uint8_t *image,
+            libbfio_handle_t **file_io_handle,
+            libfsapfs_container_t **container,
+            libfsapfs_volume_t **volume,
+            libcerror_error_t **error )
+{
+	if( ( fsapfs_test_open_file_io_handle(
+	       file_io_handle,
+	       image,
+	       FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+	       error ) != 1 )
+	 || ( libfsapfs_container_initialize(
+	       container,
+	       error ) != 1 )
+	 || ( libfsapfs_container_open_file_io_handle(
+	       *container,
+	       *file_io_handle,
+	       LIBFSAPFS_OPEN_READ,
+	       error ) != 1 )
+	 || ( libfsapfs_container_get_volume_by_index(
+	       *container,
+	       0,
+	       volume,
+	       error ) != 1 ) )
+	{
+		return( -1 );
+	}
+	return( 1 );
+}
+
+/* Tests unlocking a locked volume on demand and setting passwords that are not valid
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_volume_encrypted_states(
+     void )
+{
+	uint16_t empty_utf16_password[ 1 ]              = { 0 };
+
+	libbfio_handle_t *file_io_handle             = NULL;
+	libcerror_error_t *error                     = NULL;
+	libfsapfs_container_t *container             = NULL;
+	libfsapfs_file_entry_t *file_entry           = NULL;
+	libfsapfs_internal_volume_t *internal_volume = NULL;
+	libfsapfs_volume_t *volume                   = NULL;
+	uint8_t *image                               = NULL;
+	int result                                   = 0;
+
+	image = (uint8_t *) memory_allocate(
+	                     FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "image",
+	 image );
+
+	result = fsapfs_test_encrypted_image_build(
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* A locked volume without password does not provide the root directory
+	 */
+	result = fsapfs_test_volume_open_image(
+	          image,
+	          &file_io_handle,
+	          &container,
+	          &volume,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	internal_volume = (libfsapfs_internal_volume_t *) volume;
+
+	result = libfsapfs_volume_get_root_directory(
+	          volume,
+	          &file_entry,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_volume_free(
+	          &volume,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_container_free(
+	          &container,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = fsapfs_test_volume_open_image(
+	          image,
+	          &file_io_handle,
+	          &container,
+	          &volume,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	internal_volume = (libfsapfs_internal_volume_t *) volume;
+
+	/* With the password the volume is unlocked when the root directory is requested
+	 */
+	result = libfsapfs_volume_set_utf8_password(
+	          volume,
+	          (uint8_t *) "password",
+	          8,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_volume_get_root_directory(
+	          volume,
+	          &file_entry,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_file_entry_free(
+	          &file_entry,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test passwords that are empty or of which the length is out of bounds
+	 */
+	result = libfsapfs_volume_set_utf16_password(
+	          volume,
+	          empty_utf16_password,
+	          1,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_volume_set_utf16_recovery_password(
+	          volume,
+	          empty_utf16_password,
+	          1,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_volume_set_utf8_recovery_password(
+	          volume,
+	          (uint8_t *) "password",
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_volume_free(
+	          &volume,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_container_free(
+	          &container,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* A volume key bag extent without blocks is not supported, the extent is the first entry
+	 * of the container key bag in block 11
+	 */
+	memory_set(
+	 &( image[ ( 11 * 4096 ) + 48 + 24 + 8 ] ),
+	 0,
+	 8 );
+
+	fsapfs_test_synthetic_image_set_block_checksum(
+	 &( image[ 11 * 4096 ] ) );
+
+	result = fsapfs_test_volume_open_image(
+	          image,
+	          &file_io_handle,
+	          &container,
+	          &volume,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_container_free(
+	          &container,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* A volume key bag extent of an unsupported size, the data size of the first entry of the
+	 * container key bag is stored at offset 18
+	 */
+	result = fsapfs_test_encrypted_image_build(
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	image[ ( 11 * 4096 ) + 48 + 18 ] = 15;
+
+	fsapfs_test_synthetic_image_set_block_checksum(
+	 &( image[ 11 * 4096 ] ) );
+
+	result = fsapfs_test_volume_open_image(
+	          image,
+	          &file_io_handle,
+	          &container,
+	          &volume,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_container_free(
+	          &container,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* An unencrypted volume does not need to be unlocked
+	 */
+	result = fsapfs_test_synthetic_image_build(
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = fsapfs_test_volume_open_image(
+	          image,
+	          &file_io_handle,
+	          &container,
+	          &volume,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	internal_volume = (libfsapfs_internal_volume_t *) volume;
+
+	result = libfsapfs_internal_volume_unlock(
+	          internal_volume,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_volume_free(
+	          &volume,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_container_free(
+	          &container,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	memory_free(
+	 image );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( volume != NULL )
+	{
+		libfsapfs_volume_free(
+		 &volume,
+		 NULL );
+	}
+	if( container != NULL )
+	{
+		libfsapfs_container_free(
+		 &container,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( image != NULL )
+	{
+		memory_free(
+		 image );
+	}
+	return( 0 );
+}
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests replacing and clearing passwords with failing memory functions
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_volume_password_memory_failures(
+     void )
+{
+	int *attempts_before_fail[ 3 ] = {
+		&fsapfs_test_malloc_attempts_before_fail,
+		&fsapfs_test_memset_attempts_before_fail,
+		&fsapfs_test_memcpy_attempts_before_fail };
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	libfsapfs_container_t *container = NULL;
+	libfsapfs_volume_t *volume       = NULL;
+	uint8_t *image                   = NULL;
+	int result                       = 0;
+	int test_number                  = 0;
+	int function_index               = 0;
+	int password_type                = 0;
+
+	image = (uint8_t *) memory_allocate(
+	                     FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "image",
+	 image );
+
+	result = fsapfs_test_encrypted_image_build(
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( password_type = 0;
+	     password_type < 4;
+	     password_type++ )
+	{
+		for( function_index = 0;
+		     function_index < 3;
+		     function_index++ )
+		{
+			for( test_number = 0;
+			     test_number < 100;
+			     test_number++ )
+			{
+				result = fsapfs_test_volume_open_image(
+				          image,
+				          &file_io_handle,
+				          &container,
+				          &volume,
+				          &error );
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				/* The password that is set first is replaced by the next one
+				 */
+				result = fsapfs_test_volume_set_password_by_type(
+				          volume,
+				          password_type,
+				          "password",
+				          8,
+				          &error );
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				*( attempts_before_fail[ function_index ] ) = test_number;
+
+				result = fsapfs_test_volume_set_password_by_type(
+				          volume,
+				          password_type,
+				          "password",
+				          8,
+				          &error );
+
+				if( *( attempts_before_fail[ function_index ] ) != -1 )
+				{
+					*( attempts_before_fail[ function_index ] ) = -1;
+
+					FSAPFS_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 1 );
+
+					test_number = 100;
+				}
+				else if( result != 1 )
+				{
+					FSAPFS_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 -1 );
+
+					FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+					 "error",
+					 error );
+
+					libcerror_error_free(
+					 &error );
+				}
+				result = libfsapfs_volume_free(
+				          &volume,
+				          &error );
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				result = libfsapfs_container_free(
+				          &container,
+				          &error );
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				result = libbfio_handle_free(
+				          &file_io_handle,
+				          &error );
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+			}
+		}
+	}
+	memory_free(
+	 image );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( volume != NULL )
+	{
+		libfsapfs_volume_free(
+		 &volume,
+		 NULL );
+	}
+	if( container != NULL )
+	{
+		libfsapfs_container_free(
+		 &container,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( image != NULL )
+	{
+		memory_free(
+		 image );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+#endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -2401,6 +4157,30 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_volume_free",
 	 fsapfs_test_volume_free );
+
+#if defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT )
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_volume_unlock_encrypted",
+	 fsapfs_test_volume_unlock_encrypted );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_volume_states",
+	 fsapfs_test_volume_states );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_volume_encrypted_states",
+	 fsapfs_test_volume_encrypted_states );
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_volume_password_memory_failures",
+	 fsapfs_test_volume_password_memory_failures );
+
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+#endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_volume_synthetic",

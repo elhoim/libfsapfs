@@ -106,6 +106,7 @@ check_PROGRAMS = \
 	fsapfs_test_tools_info_handle \
 	fsapfs_test_tools_mount_file_entry \
 	fsapfs_test_tools_mount_file_system \
+	fsapfs_test_tools_mount_fuse \
 	fsapfs_test_tools_mount_handle \
 	fsapfs_test_tools_mount_path_string \
 	fsapfs_test_tools_output \
@@ -324,6 +325,7 @@ fsapfs_test_compression_LDADD = \
 
 fsapfs_test_container_SOURCES = \
 	fsapfs_test_container.c \
+	fsapfs_test_encrypted_image.c fsapfs_test_encrypted_image.h \
 	fsapfs_test_extern.h \
 	fsapfs_test_functions.c fsapfs_test_functions.h \
 	fsapfs_test_getopt.c fsapfs_test_getopt.h \
@@ -340,6 +342,8 @@ fsapfs_test_container_SOURCES = \
 	fsapfs_test_unused.h
 
 fsapfs_test_container_LDADD = \
+	@LIBCAES_LIBADD@ \
+	@LIBHMAC_LIBADD@ \
 	@LIBBFIO_LIBADD@ \
 	@LIBCPATH_LIBADD@ \
 	@LIBCFILE_LIBADD@ \
@@ -351,6 +355,7 @@ fsapfs_test_container_LDADD = \
 	../libfsapfs/libfsapfs.la \
 	@LIBCTHREADS_LIBADD@ \
 	@LIBCERROR_LIBADD@ \
+	@LIBCRYPTO_LIBADD@ \
 	@PTHREAD_LIBADD@
 
 fsapfs_test_container_data_handle_SOURCES = \
@@ -1131,6 +1136,7 @@ fsapfs_test_tools_info_handle_SOURCES = \
 	../fsapfstools/digest_hash.c ../fsapfstools/digest_hash.h \
 	../fsapfstools/info_handle.c ../fsapfstools/info_handle.h \
 	../fsapfstools/path_string.c ../fsapfstools/path_string.h \
+	fsapfs_test_encrypted_image.c fsapfs_test_encrypted_image.h \
 	fsapfs_test_function_hooks.c fsapfs_test_function_hooks.h \
 	fsapfs_test_libcerror.h \
 	fsapfs_test_macros.h \
@@ -1141,6 +1147,7 @@ fsapfs_test_tools_info_handle_SOURCES = \
 	fsapfs_test_unused.h
 
 fsapfs_test_tools_info_handle_LDADD = \
+	@LIBCAES_LIBADD@ \
 	@LIBHMAC_LIBADD@ \
 	@LIBFGUID_LIBADD@ \
 	@LIBFDATETIME_LIBADD@ \
@@ -1214,22 +1221,27 @@ fsapfs_test_tools_mount_file_system_LDADD = \
 	@LIBCERROR_LIBADD@ \
 	@LIBDL_LIBADD@
 
-fsapfs_test_tools_mount_handle_SOURCES = \
+fsapfs_test_tools_mount_fuse_SOURCES = \
 	../fsapfstools/mount_file_entry.c ../fsapfstools/mount_file_entry.h \
 	../fsapfstools/mount_file_system.c ../fsapfstools/mount_file_system.h \
+	../fsapfstools/mount_fuse.c ../fsapfstools/mount_fuse.h \
 	../fsapfstools/mount_handle.c ../fsapfstools/mount_handle.h \
 	../fsapfstools/mount_path_string.c ../fsapfstools/mount_path_string.h \
 	fsapfs_test_libbfio.h \
 	fsapfs_test_libcerror.h \
-	fsapfs_test_libcpath.h \
 	fsapfs_test_libfsapfs.h \
 	fsapfs_test_macros.h \
 	fsapfs_test_memory.c fsapfs_test_memory.h \
+	fsapfs_test_rwlock.c fsapfs_test_rwlock.h \
 	fsapfs_test_synthetic_image.c fsapfs_test_synthetic_image.h \
-	fsapfs_test_tools_mount_handle.c \
+	fsapfs_test_tools_mount_fuse.c \
 	fsapfs_test_unused.h
 
-fsapfs_test_tools_mount_handle_LDADD = \
+fsapfs_test_tools_mount_fuse_CPPFLAGS = \
+	$(AM_CPPFLAGS) \
+	@LIBFUSE_CPPFLAGS@
+
+fsapfs_test_tools_mount_fuse_LDADD = \
 	@LIBBFIO_LIBADD@ \
 	@LIBCPATH_LIBADD@ \
 	@LIBCFILE_LIBADD@ \
@@ -1239,7 +1251,44 @@ fsapfs_test_tools_mount_handle_LDADD = \
 	@LIBCLOCALE_LIBADD@ \
 	@LIBCDATA_LIBADD@ \
 	../libfsapfs/libfsapfs.la \
+	@LIBCTHREADS_LIBADD@ \
 	@LIBCERROR_LIBADD@ \
+	@PTHREAD_LIBADD@ \
+	@LIBDL_LIBADD@
+
+fsapfs_test_tools_mount_handle_SOURCES = \
+	../fsapfstools/mount_file_entry.c ../fsapfstools/mount_file_entry.h \
+	../fsapfstools/mount_file_system.c ../fsapfstools/mount_file_system.h \
+	../fsapfstools/mount_handle.c ../fsapfstools/mount_handle.h \
+	../fsapfstools/mount_path_string.c ../fsapfstools/mount_path_string.h \
+	fsapfs_test_encrypted_image.c fsapfs_test_encrypted_image.h \
+	fsapfs_test_libbfio.h \
+	fsapfs_test_libcerror.h \
+	fsapfs_test_libcpath.h \
+	fsapfs_test_libfsapfs.h \
+	fsapfs_test_macros.h \
+	fsapfs_test_memory.c fsapfs_test_memory.h \
+	fsapfs_test_rwlock.c fsapfs_test_rwlock.h \
+	fsapfs_test_synthetic_image.c fsapfs_test_synthetic_image.h \
+	fsapfs_test_tools_mount_handle.c \
+	fsapfs_test_unused.h
+
+fsapfs_test_tools_mount_handle_LDADD = \
+	@LIBCAES_LIBADD@ \
+	@LIBHMAC_LIBADD@ \
+	@LIBBFIO_LIBADD@ \
+	@LIBCPATH_LIBADD@ \
+	@LIBCFILE_LIBADD@ \
+	@LIBUNA_LIBADD@ \
+	@LIBCSPLIT_LIBADD@ \
+	@LIBCNOTIFY_LIBADD@ \
+	@LIBCLOCALE_LIBADD@ \
+	@LIBCDATA_LIBADD@ \
+	../libfsapfs/libfsapfs.la \
+	@LIBCTHREADS_LIBADD@ \
+	@LIBCERROR_LIBADD@ \
+	@LIBCRYPTO_LIBADD@ \
+	@PTHREAD_LIBADD@ \
 	@LIBDL_LIBADD@
 
 fsapfs_test_tools_mount_path_string_SOURCES = \
@@ -1299,6 +1348,7 @@ fsapfs_test_tools_signal_LDADD = \
 	@LIBDL_LIBADD@
 
 fsapfs_test_volume_SOURCES = \
+	fsapfs_test_encrypted_image.c fsapfs_test_encrypted_image.h \
 	fsapfs_test_extern.h \
 	fsapfs_test_functions.c fsapfs_test_functions.h \
 	fsapfs_test_getopt.c fsapfs_test_getopt.h \
@@ -1316,6 +1366,8 @@ fsapfs_test_volume_SOURCES = \
 	fsapfs_test_volume.c
 
 fsapfs_test_volume_LDADD = \
+	@LIBCAES_LIBADD@ \
+	@LIBHMAC_LIBADD@ \
 	@LIBBFIO_LIBADD@ \
 	@LIBCPATH_LIBADD@ \
 	@LIBCFILE_LIBADD@ \
@@ -1327,6 +1379,7 @@ fsapfs_test_volume_LDADD = \
 	../libfsapfs/libfsapfs.la \
 	@LIBCTHREADS_LIBADD@ \
 	@LIBCERROR_LIBADD@ \
+	@LIBCRYPTO_LIBADD@ \
 	@PTHREAD_LIBADD@
 
 fsapfs_test_volume_key_bag_SOURCES = \

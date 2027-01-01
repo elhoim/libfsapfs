@@ -192,6 +192,10 @@
 				>
 			</File>
 			<File
+				RelativePath="..\..\tests\fsapfs_test_encrypted_image.c"
+				>
+			</File>
+			<File
 				RelativePath="..\..\tests\fsapfs_test_memory.c"
 				>
 			</File>
@@ -219,6 +223,10 @@
 			</File>
 			<File
 				RelativePath="..\..\fsapfstools\path_string.h"
+				>
+			</File>
+			<File
+				RelativePath="..\..\tests\fsapfs_test_encrypted_image.h"
 				>
 			</File>
 			<File

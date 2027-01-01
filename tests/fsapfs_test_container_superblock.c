@@ -20,7 +20,9 @@
  */
 
 #include <common.h>
+#include <byte_stream.h>
 #include <file_stream.h>
+#include <memory.h>
 #include <types.h>
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
@@ -34,6 +36,7 @@
 #include "fsapfs_test_memory.h"
 #include "fsapfs_test_unused.h"
 
+#include "../libfsapfs/libfsapfs_checksum.h"
 #include "../libfsapfs/libfsapfs_container_superblock.h"
 
 uint8_t fsapfs_test_container_superblock_data1[ 4096 ] = {
@@ -921,6 +924,239 @@ on_error:
 	return( 0 );
 }
 
+/* Tests reading a container superblock with unsupported values
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_container_superblock_read_data_unsupported_values(
+     void )
+{
+	/* The offsets and values of: object type, object subtype, signature, incompatible features
+	 * (format version 1), block size, checkpoint descriptor area number of blocks and
+	 * block number and maximum number of volumes
+	 */
+	int offsets[ 8 ] = {
+		24, 28, 32, 64, 37, 107, 112, 180 };
+	uint8_t values[ 8 ] = {
+		0x02, 0x01, 0x00, 0x01, 0x20, 0x80, 0x00, 0x65 };
+
+	uint8_t data[ 4096 ];
+
+	libcerror_error_t *error                               = NULL;
+	libfsapfs_container_superblock_t *container_superblock = NULL;
+	uint64_t checksum                                      = 0;
+	int result                                             = 0;
+	int test_number                                        = 0;
+
+	/* The last test number has a checksum that does not match the data
+	 */
+	for( test_number = 0;
+	     test_number < 9;
+	     test_number++ )
+	{
+		memory_copy(
+		 data,
+		 fsapfs_test_container_superblock_data1,
+		 4096 );
+
+		if( test_number < 8 )
+		{
+			data[ offsets[ test_number ] ] = values[ test_number ];
+
+			/* The block number is 64-bit
+			 */
+			if( offsets[ test_number ] == 112 )
+			{
+				memory_set(
+				 &( data[ 112 ] ),
+				 0,
+				 8 );
+			}
+			result = libfsapfs_checksum_calculate_fletcher64(
+			          &checksum,
+			          &( data[ 8 ] ),
+			          4096 - 8,
+			          0,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			byte_stream_copy_from_uint64_little_endian(
+			 data,
+			 checksum );
+		}
+		else
+		{
+			data[ 0 ] ^= 0xff;
+		}
+		result = libfsapfs_container_superblock_initialize(
+		          &container_superblock,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsapfs_container_superblock_read_data(
+		          container_superblock,
+		          data,
+		          4096,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libfsapfs_container_superblock_free(
+		          &container_superblock,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( container_superblock != NULL )
+	{
+		libfsapfs_container_superblock_free(
+		 &container_superblock,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests reading data with failing memory functions
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_container_superblock_memory_failures(
+     void )
+{
+	int *attempts_before_fail[ 3 ] = {
+		&fsapfs_test_malloc_attempts_before_fail,
+		&fsapfs_test_memset_attempts_before_fail,
+		&fsapfs_test_memcpy_attempts_before_fail };
+
+	libcerror_error_t *error                               = NULL;
+	libfsapfs_container_superblock_t *container_superblock = NULL;
+	int function_index                                     = 0;
+	int result                                             = 0;
+	int test_number                                        = 0;
+
+	for( function_index = 0;
+	     function_index < 3;
+	     function_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 1000;
+		     test_number++ )
+		{
+			result = libfsapfs_container_superblock_initialize(
+			          &container_superblock,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			*( attempts_before_fail[ function_index ] ) = test_number;
+
+			result = libfsapfs_container_superblock_read_data(
+			          container_superblock,
+			          fsapfs_test_container_superblock_data1,
+			          4096,
+			          &error );
+
+			if( *( attempts_before_fail[ function_index ] ) != -1 )
+			{
+				*( attempts_before_fail[ function_index ] ) = -1;
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				result = libfsapfs_container_superblock_free(
+				          &container_superblock,
+				          &error );
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				break;
+			}
+			/* A function that does not use the result of the failing call succeeds
+			 */
+			if( result != 1 )
+			{
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+			}
+			result = libfsapfs_container_superblock_free(
+			          &container_superblock,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		FSAPFS_TEST_ASSERT_LESS_THAN_INT(
+		 "test_number",
+		 test_number,
+		 1000 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( container_superblock != NULL )
+	{
+		libfsapfs_container_superblock_free(
+		 &container_superblock,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -955,6 +1191,18 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_container_superblock_read_data",
 	 fsapfs_test_container_superblock_read_data );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_container_superblock_read_data_unsupported_values",
+	 fsapfs_test_container_superblock_read_data_unsupported_values );
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_container_superblock_memory_failures",
+	 fsapfs_test_container_superblock_memory_failures );
+
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
