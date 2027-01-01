@@ -2321,6 +2321,7 @@ int fsapfs_test_file_system_btree_branch_and_leaf(
 	          2,
 	          1,
 	          array,
+	          NULL,
 	          -1,
 	          &error );
 
@@ -2339,6 +2340,7 @@ int fsapfs_test_file_system_btree_branch_and_leaf(
 	          16,
 	          1,
 	          array,
+	          NULL,
 	          -1,
 	          &error );
 
@@ -2357,6 +2359,7 @@ int fsapfs_test_file_system_btree_branch_and_leaf(
 	          16,
 	          1,
 	          array,
+	          NULL,
 	          -1,
 	          &error );
 
@@ -2788,6 +2791,7 @@ int fsapfs_test_file_system_btree_branch_and_leaf(
 	          2,
 	          1,
 	          array,
+	          NULL,
 	          0,
 	          &error );
 
@@ -2806,6 +2810,7 @@ int fsapfs_test_file_system_btree_branch_and_leaf(
 	          2,
 	          1,
 	          array,
+	          NULL,
 	          0,
 	          &error );
 
@@ -2823,6 +2828,7 @@ int fsapfs_test_file_system_btree_branch_and_leaf(
 	          root_node,
 	          2,
 	          1,
+	          NULL,
 	          NULL,
 	          0,
 	          &error );
@@ -2931,6 +2937,7 @@ int fsapfs_test_file_system_btree_branch_and_leaf(
 	          16,
 	          1,
 	          array,
+	          NULL,
 	          0,
 	          &error );
 
@@ -2949,6 +2956,7 @@ int fsapfs_test_file_system_btree_branch_and_leaf(
 	          16,
 	          1,
 	          array,
+	          NULL,
 	          0,
 	          &error );
 
@@ -2966,6 +2974,7 @@ int fsapfs_test_file_system_btree_branch_and_leaf(
 	          root_node,
 	          16,
 	          1,
+	          NULL,
 	          NULL,
 	          0,
 	          &error );
@@ -3062,6 +3071,7 @@ int fsapfs_test_file_system_btree_branch_and_leaf(
 	          16,
 	          1,
 	          array,
+	          NULL,
 	          0,
 	          &error );
 
@@ -3080,6 +3090,7 @@ int fsapfs_test_file_system_btree_branch_and_leaf(
 	          16,
 	          1,
 	          array,
+	          NULL,
 	          0,
 	          &error );
 
@@ -3097,6 +3108,7 @@ int fsapfs_test_file_system_btree_branch_and_leaf(
 	          root_node,
 	          16,
 	          1,
+	          NULL,
 	          NULL,
 	          0,
 	          &error );

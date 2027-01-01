@@ -2983,6 +2983,7 @@ int libfsapfs_file_system_btree_get_directory_entries_from_branch_node(
      uint64_t parent_identifier,
      uint64_t transaction_identifier,
      libcdata_array_t *directory_entries,
+     libcdata_btree_t *read_nodes_tree,
      int recursion_depth,
      libcerror_error_t **error )
 {
@@ -3186,6 +3187,21 @@ int libfsapfs_file_system_btree_get_directory_entries_from_branch_node(
 
 				goto on_error;
 			}
+			if( libfsapfs_btree_node_check_if_first_read(
+			     read_nodes_tree,
+			     sub_node_block_number,
+			     error ) != 1 )
+			{
+				libcerror_error_set(
+				 error,
+				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+				 "%s: unable to determine if B-tree sub node in block: %" PRIu64 " is read for the first time.",
+				 function,
+				 sub_node_block_number );
+
+				goto on_error;
+			}
 			if( libfsapfs_file_system_btree_get_sub_node(
 			     file_system_btree,
 			     file_io_handle,
@@ -3236,6 +3252,7 @@ int libfsapfs_file_system_btree_get_directory_entries_from_branch_node(
 				          parent_identifier,
 				          transaction_identifier,
 				          directory_entries,
+				          read_nodes_tree,
 				          recursion_depth + 1,
 				          error );
 			}
@@ -3273,6 +3290,21 @@ int libfsapfs_file_system_btree_get_directory_entries_from_branch_node(
 		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
 		 "%s: unable to determine sub node block number.",
 		 function );
+
+		goto on_error;
+	}
+	if( libfsapfs_btree_node_check_if_first_read(
+	     read_nodes_tree,
+	     sub_node_block_number,
+	     error ) != 1 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+		 "%s: unable to determine if B-tree sub node in block: %" PRIu64 " is read for the first time.",
+		 function,
+		 sub_node_block_number );
 
 		goto on_error;
 	}
@@ -3326,6 +3358,7 @@ int libfsapfs_file_system_btree_get_directory_entries_from_branch_node(
 		          parent_identifier,
 		          transaction_identifier,
 		          directory_entries,
+		          read_nodes_tree,
 		          recursion_depth + 1,
 		          error );
 	}
@@ -3367,6 +3400,7 @@ int libfsapfs_file_system_btree_get_directory_entries(
      libcdata_array_t *directory_entries,
      libcerror_error_t **error )
 {
+	libcdata_btree_t *read_nodes_tree = NULL;
 	libfsapfs_btree_node_t *root_node = NULL;
 	static char *function             = "libfsapfs_file_system_btree_get_directory_entries";
 	int is_leaf_node                  = 0;
@@ -3476,6 +3510,20 @@ int libfsapfs_file_system_btree_get_directory_entries(
 	}
 	else
 	{
+		if( libcdata_btree_initialize(
+		     &read_nodes_tree,
+		     257,
+		     error ) != 1 )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			 LIBCERROR_RUNTIME_ERROR_INITIALIZE_FAILED,
+			 "%s: unable to create read nodes tree.",
+			 function );
+
+			goto on_error;
+		}
 		result = libfsapfs_file_system_btree_get_directory_entries_from_branch_node(
 		          file_system_btree,
 		          file_io_handle,
@@ -3483,6 +3531,7 @@ int libfsapfs_file_system_btree_get_directory_entries(
 		          parent_identifier,
 		          transaction_identifier,
 		          directory_entries,
+		          read_nodes_tree,
 		          0,
 		          error );
 	}
@@ -3497,6 +3546,23 @@ int libfsapfs_file_system_btree_get_directory_entries(
 		 parent_identifier );
 
 		goto on_error;
+	}
+	if( read_nodes_tree != NULL )
+	{
+		if( libcdata_btree_free(
+		     &read_nodes_tree,
+		     (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_btree_node_block_number_free,
+		     error ) != 1 )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			 LIBCERROR_RUNTIME_ERROR_FINALIZE_FAILED,
+			 "%s: unable to free read nodes tree.",
+			 function );
+
+			goto on_error;
+		}
 	}
 #if defined( HAVE_PROFILER )
 	if( file_system_btree->io_handle->profiler != NULL )
@@ -3524,6 +3590,13 @@ int libfsapfs_file_system_btree_get_directory_entries(
 	return( result );
 
 on_error:
+	if( read_nodes_tree != NULL )
+	{
+		libcdata_btree_free(
+		 &read_nodes_tree,
+		 (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_btree_node_block_number_free,
+		 NULL );
+	}
 	libcdata_array_empty(
 	 directory_entries,
 	 (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_directory_record_free,
@@ -3801,6 +3874,7 @@ int libfsapfs_file_system_btree_get_attributes_from_branch_node(
      uint64_t identifier,
      uint64_t transaction_identifier,
      libcdata_array_t *extended_attributes_array,
+     libcdata_btree_t *read_nodes_tree,
      int recursion_depth,
      libcerror_error_t **error )
 {
@@ -4004,6 +4078,21 @@ int libfsapfs_file_system_btree_get_attributes_from_branch_node(
 
 				goto on_error;
 			}
+			if( libfsapfs_btree_node_check_if_first_read(
+			     read_nodes_tree,
+			     sub_node_block_number,
+			     error ) != 1 )
+			{
+				libcerror_error_set(
+				 error,
+				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+				 "%s: unable to determine if B-tree sub node in block: %" PRIu64 " is read for the first time.",
+				 function,
+				 sub_node_block_number );
+
+				goto on_error;
+			}
 			if( libfsapfs_file_system_btree_get_sub_node(
 			     file_system_btree,
 			     file_io_handle,
@@ -4054,6 +4143,7 @@ int libfsapfs_file_system_btree_get_attributes_from_branch_node(
 				          identifier,
 				          transaction_identifier,
 				          extended_attributes_array,
+				          read_nodes_tree,
 				          recursion_depth + 1,
 				          error );
 			}
@@ -4091,6 +4181,21 @@ int libfsapfs_file_system_btree_get_attributes_from_branch_node(
 		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
 		 "%s: unable to determine sub node block number.",
 		 function );
+
+		goto on_error;
+	}
+	if( libfsapfs_btree_node_check_if_first_read(
+	     read_nodes_tree,
+	     sub_node_block_number,
+	     error ) != 1 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+		 "%s: unable to determine if B-tree sub node in block: %" PRIu64 " is read for the first time.",
+		 function,
+		 sub_node_block_number );
 
 		goto on_error;
 	}
@@ -4144,6 +4249,7 @@ int libfsapfs_file_system_btree_get_attributes_from_branch_node(
 		          identifier,
 		          transaction_identifier,
 		          extended_attributes_array,
+		          read_nodes_tree,
 		          recursion_depth + 1,
 		          error );
 	}
@@ -4185,6 +4291,7 @@ int libfsapfs_file_system_btree_get_attributes(
      libcdata_array_t *extended_attributes_array,
      libcerror_error_t **error )
 {
+	libcdata_btree_t *read_nodes_tree = NULL;
 	libfsapfs_btree_node_t *root_node = NULL;
 	static char *function             = "libfsapfs_file_system_btree_get_attributes";
 	int is_leaf_node                  = 0;
@@ -4294,6 +4401,20 @@ int libfsapfs_file_system_btree_get_attributes(
 	}
 	else
 	{
+		if( libcdata_btree_initialize(
+		     &read_nodes_tree,
+		     257,
+		     error ) != 1 )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			 LIBCERROR_RUNTIME_ERROR_INITIALIZE_FAILED,
+			 "%s: unable to create read nodes tree.",
+			 function );
+
+			goto on_error;
+		}
 		result = libfsapfs_file_system_btree_get_attributes_from_branch_node(
 		          file_system_btree,
 		          file_io_handle,
@@ -4301,6 +4422,7 @@ int libfsapfs_file_system_btree_get_attributes(
 		          identifier,
 		          transaction_identifier,
 		          extended_attributes_array,
+		          read_nodes_tree,
 		          0,
 		          error );
 	}
@@ -4315,6 +4437,23 @@ int libfsapfs_file_system_btree_get_attributes(
 		 identifier );
 
 		goto on_error;
+	}
+	if( read_nodes_tree != NULL )
+	{
+		if( libcdata_btree_free(
+		     &read_nodes_tree,
+		     (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_btree_node_block_number_free,
+		     error ) != 1 )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			 LIBCERROR_RUNTIME_ERROR_FINALIZE_FAILED,
+			 "%s: unable to free read nodes tree.",
+			 function );
+
+			goto on_error;
+		}
 	}
 #if defined( HAVE_PROFILER )
 	if( file_system_btree->io_handle->profiler != NULL )
@@ -4342,6 +4481,13 @@ int libfsapfs_file_system_btree_get_attributes(
 	return( result );
 
 on_error:
+	if( read_nodes_tree != NULL )
+	{
+		libcdata_btree_free(
+		 &read_nodes_tree,
+		 (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_btree_node_block_number_free,
+		 NULL );
+	}
 	libcdata_array_empty(
 	 extended_attributes_array,
 	 (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_attribute_values_free,
@@ -4608,6 +4754,7 @@ int libfsapfs_file_system_btree_get_file_extents_from_branch_node(
      uint64_t identifier,
      uint64_t transaction_identifier,
      libcdata_array_t *file_extents,
+     libcdata_btree_t *read_nodes_tree,
      int recursion_depth,
      libcerror_error_t **error )
 {
@@ -4836,6 +4983,21 @@ int libfsapfs_file_system_btree_get_file_extents_from_branch_node(
 
 				goto on_error;
 			}
+			if( libfsapfs_btree_node_check_if_first_read(
+			     read_nodes_tree,
+			     sub_node_block_number,
+			     error ) != 1 )
+			{
+				libcerror_error_set(
+				 error,
+				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+				 "%s: unable to determine if B-tree sub node in block: %" PRIu64 " is read for the first time.",
+				 function,
+				 sub_node_block_number );
+
+				goto on_error;
+			}
 			if( libfsapfs_file_system_btree_get_sub_node(
 			     file_system_btree,
 			     file_io_handle,
@@ -4886,6 +5048,7 @@ int libfsapfs_file_system_btree_get_file_extents_from_branch_node(
 				          identifier,
 				          transaction_identifier,
 				          file_extents,
+				          read_nodes_tree,
 				          recursion_depth + 1,
 				          error );
 			}
@@ -4925,6 +5088,21 @@ int libfsapfs_file_system_btree_get_file_extents_from_branch_node(
 		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
 		 "%s: unable to determine sub node block number.",
 		 function );
+
+		goto on_error;
+	}
+	if( libfsapfs_btree_node_check_if_first_read(
+	     read_nodes_tree,
+	     sub_node_block_number,
+	     error ) != 1 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+		 "%s: unable to determine if B-tree sub node in block: %" PRIu64 " is read for the first time.",
+		 function,
+		 sub_node_block_number );
 
 		goto on_error;
 	}
@@ -4978,6 +5156,7 @@ int libfsapfs_file_system_btree_get_file_extents_from_branch_node(
 		          identifier,
 		          transaction_identifier,
 		          file_extents,
+		          read_nodes_tree,
 		          recursion_depth + 1,
 		          error );
 	}
@@ -5019,6 +5198,7 @@ int libfsapfs_file_system_btree_get_file_extents(
      libcdata_array_t *file_extents,
      libcerror_error_t **error )
 {
+	libcdata_btree_t *read_nodes_tree = NULL;
 	libfsapfs_btree_node_t *root_node = NULL;
 	static char *function             = "libfsapfs_file_system_btree_get_file_extents";
 	int is_leaf_node                  = 0;
@@ -5093,6 +5273,20 @@ int libfsapfs_file_system_btree_get_file_extents(
 	}
 	else
 	{
+		if( libcdata_btree_initialize(
+		     &read_nodes_tree,
+		     257,
+		     error ) != 1 )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			 LIBCERROR_RUNTIME_ERROR_INITIALIZE_FAILED,
+			 "%s: unable to create read nodes tree.",
+			 function );
+
+			goto on_error;
+		}
 		result = libfsapfs_file_system_btree_get_file_extents_from_branch_node(
 		          file_system_btree,
 		          file_io_handle,
@@ -5100,6 +5294,7 @@ int libfsapfs_file_system_btree_get_file_extents(
 		          identifier,
 		          transaction_identifier,
 		          file_extents,
+		          read_nodes_tree,
 		          0,
 		          error );
 	}
@@ -5115,9 +5310,33 @@ int libfsapfs_file_system_btree_get_file_extents(
 
 		goto on_error;
 	}
+	if( read_nodes_tree != NULL )
+	{
+		if( libcdata_btree_free(
+		     &read_nodes_tree,
+		     (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_btree_node_block_number_free,
+		     error ) != 1 )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			 LIBCERROR_RUNTIME_ERROR_FINALIZE_FAILED,
+			 "%s: unable to free read nodes tree.",
+			 function );
+
+			goto on_error;
+		}
+	}
 	return( result );
 
 on_error:
+	if( read_nodes_tree != NULL )
+	{
+		libcdata_btree_free(
+		 &read_nodes_tree,
+		 (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_btree_node_block_number_free,
+		 NULL );
+	}
 	libcdata_array_empty(
 	 file_extents,
 	 (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_file_extent_free,
