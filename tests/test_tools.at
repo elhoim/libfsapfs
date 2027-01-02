@@ -370,6 +370,10 @@ AT_CLEANUP
 AT_SETUP([fsapfsinfo with a synthetic image])
 AT_SKIP_IF([test -n "${SKIP_TOOLS_TESTS}"])
 
+dnl Prevent MSYS2 from converting paths in the image into Windows paths
+MSYS2_ARG_CONV_EXCL="/hello.txt;/missing;/subdir"
+export MSYS2_ARG_CONV_EXCL
+
 AT_CHECK([ath_fn_write_synthetic_image image.raw], [0], [ignore], [ignore])
 
 AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsinfo image.raw], [0], [stdout], [ignore])
@@ -436,6 +440,10 @@ AT_CLEANUP
 
 AT_SETUP([fsapfsinfo and fsapfsmount with an encrypted volume])
 AT_SKIP_IF([test -n "${SKIP_TOOLS_TESTS}"])
+
+dnl Prevent MSYS2 from converting paths in the image into Windows paths
+MSYS2_ARG_CONV_EXCL="/hello.txt;/missing;/subdir"
+export MSYS2_ARG_CONV_EXCL
 
 AT_CHECK([ath_fn_write_synthetic_image image.raw encrypted], [0], [ignore], [ignore])
 
