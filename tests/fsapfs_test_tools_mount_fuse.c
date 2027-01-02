@@ -55,6 +55,12 @@ mount_handle_t *fsapfsmount_mount_handle = NULL;
 
 #if defined( HAVE_LIBFUSE ) || defined( HAVE_LIBFUSE3 ) || defined( HAVE_LIBOSXFUSE )
 
+/* ENODATA is not available on BSD, where mount_fuse.c uses ENOATTR instead
+ */
+#if !defined( ENODATA )
+#define ENODATA ENOATTR
+#endif
+
 #define FSAPFS_TEST_TOOLS_MOUNT_FUSE_FILENAME	"fsapfs_test_tools_mount_fuse.tmp"
 
 /* The directory entries passed to the filler function
