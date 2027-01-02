@@ -49,6 +49,24 @@
 #include "../fsapfstools/mount_fuse.h"
 #include "../fsapfstools/mount_handle.h"
 
+/* The names of the members of mount_fuse_stat_t
+ */
+#if defined( __APPLE__ ) && defined( FUSE_DARWIN_ENABLE_EXTENSIONS ) && FUSE_DARWIN_ENABLE_EXTENSIONS == 1
+#define FSAPFS_TEST_STAT_SIZE	size
+#define FSAPFS_TEST_STAT_MODE	mode
+#define FSAPFS_TEST_STAT_NLINK	nlink
+#define FSAPFS_TEST_STAT_ATIME	atimespec.tv_sec
+#define FSAPFS_TEST_STAT_CTIME	ctimespec.tv_sec
+#define FSAPFS_TEST_STAT_MTIME	mtimespec.tv_sec
+#else
+#define FSAPFS_TEST_STAT_SIZE	st_size
+#define FSAPFS_TEST_STAT_MODE	st_mode
+#define FSAPFS_TEST_STAT_NLINK	st_nlink
+#define FSAPFS_TEST_STAT_ATIME	st_atime
+#define FSAPFS_TEST_STAT_CTIME	st_ctime
+#define FSAPFS_TEST_STAT_MTIME	st_mtime
+#endif
+
 /* The mount handle used by the fuse functions, normally provided by fsapfsmount
  */
 mount_handle_t *fsapfsmount_mount_handle = NULL;
@@ -131,7 +149,7 @@ static int fsapfs_test_tools_mount_fuse_filler(
 	 name,
 	 name_length + 1 );
 
-	entries->file_modes[ entries->number_of_entries ] = (uint16_t) stat_info->st_mode;
+	entries->file_modes[ entries->number_of_entries ] = (uint16_t) stat_info->FSAPFS_TEST_STAT_MODE;
 
 	entries->number_of_entries += 1;
 
@@ -220,32 +238,32 @@ int fsapfs_test_tools_mount_fuse_set_stat_info(
 
 	FSAPFS_TEST_ASSERT_EQUAL_UINT64(
 	 "st_size",
-	 (uint64_t) stat_info.st_size,
+	 (uint64_t) stat_info.FSAPFS_TEST_STAT_SIZE,
 	 (uint64_t) 1234 );
 
 	FSAPFS_TEST_ASSERT_EQUAL_UINT32(
 	 "st_mode",
-	 (uint32_t) stat_info.st_mode,
+	 (uint32_t) stat_info.FSAPFS_TEST_STAT_MODE,
 	 (uint32_t) 0x41ed );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
 	 "st_nlink",
-	 (int) stat_info.st_nlink,
+	 (int) stat_info.FSAPFS_TEST_STAT_NLINK,
 	 2 );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
 	 "st_atime",
-	 (int) stat_info.st_atime,
+	 (int) stat_info.FSAPFS_TEST_STAT_ATIME,
 	 1 );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
 	 "st_ctime",
-	 (int) stat_info.st_ctime,
+	 (int) stat_info.FSAPFS_TEST_STAT_CTIME,
 	 2 );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
 	 "st_mtime",
-	 (int) stat_info.st_mtime,
+	 (int) stat_info.FSAPFS_TEST_STAT_MTIME,
 	 3 );
 
 	/* Test error cases
@@ -426,32 +444,32 @@ int fsapfs_test_tools_mount_fuse_operations(
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
 	 "st_size",
-	 (int) stat_info.st_size,
+	 (int) stat_info.FSAPFS_TEST_STAT_SIZE,
 	 13 );
 
 	FSAPFS_TEST_ASSERT_EQUAL_UINT32(
 	 "st_mode",
-	 (uint32_t) stat_info.st_mode,
+	 (uint32_t) stat_info.FSAPFS_TEST_STAT_MODE,
 	 (uint32_t) 0x81a4 );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
 	 "st_nlink",
-	 (int) stat_info.st_nlink,
+	 (int) stat_info.FSAPFS_TEST_STAT_NLINK,
 	 1 );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
 	 "st_mtime",
-	 (int) stat_info.st_mtime,
+	 (int) stat_info.FSAPFS_TEST_STAT_MTIME,
 	 2 );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
 	 "st_ctime",
-	 (int) stat_info.st_ctime,
+	 (int) stat_info.FSAPFS_TEST_STAT_CTIME,
 	 3 );
 
 	FSAPFS_TEST_ASSERT_EQUAL_INT(
 	 "st_atime",
-	 (int) stat_info.st_atime,
+	 (int) stat_info.FSAPFS_TEST_STAT_ATIME,
 	 4 );
 
 	result = fsapfs_test_tools_mount_fuse_getattr(
