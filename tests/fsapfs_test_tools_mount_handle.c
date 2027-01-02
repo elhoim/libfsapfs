@@ -1066,7 +1066,7 @@ static int fsapfs_test_tools_mount_handle_write_image(
 		          image,
 		          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
 	}
-#if !defined( LIBFSAPFS_DLL_IMPORT )
+#if defined( HAVE_FSAPFS_TEST_ENCRYPTED_IMAGE )
 	else
 	{
 		result = fsapfs_test_encrypted_image_build(
@@ -1217,7 +1217,7 @@ int fsapfs_test_tools_mount_handle_failures(
 	     encrypted < 2;
 	     encrypted++ )
 	{
-#if defined( LIBFSAPFS_DLL_IMPORT )
+#if !defined( HAVE_FSAPFS_TEST_ENCRYPTED_IMAGE )
 		if( encrypted != 0 )
 		{
 			break;

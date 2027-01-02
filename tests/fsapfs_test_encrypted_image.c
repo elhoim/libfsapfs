@@ -31,7 +31,7 @@
 #include "../libfsapfs/libfsapfs_libcaes.h"
 #include "../libfsapfs/libfsapfs_libhmac.h"
 
-#if !defined( LIBFSAPFS_DLL_IMPORT )
+#if defined( HAVE_FSAPFS_TEST_ENCRYPTED_IMAGE )
 
 /* The volume identifier of the synthetic image
  */
@@ -551,4 +551,4 @@ int fsapfs_test_encrypted_image_encrypt_container_key_bag(
 	         error ) );
 }
 
-#endif /* !defined( LIBFSAPFS_DLL_IMPORT ) */
+#endif /* defined( HAVE_FSAPFS_TEST_ENCRYPTED_IMAGE ) */

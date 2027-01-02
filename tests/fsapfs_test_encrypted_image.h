@@ -31,7 +31,14 @@
 extern "C" {
 #endif
 
-#if !defined( LIBFSAPFS_DLL_IMPORT )
+/* The functions use libcaes and libhmac directly, the Visual Studio builds
+ * that import the libfsapfs DLL do not link the test programs with libcaes
+ */
+#if !defined( LIBFSAPFS_DLL_IMPORT ) || defined( __GNUC__ )
+#define HAVE_FSAPFS_TEST_ENCRYPTED_IMAGE	1
+#endif
+
+#if defined( HAVE_FSAPFS_TEST_ENCRYPTED_IMAGE )
 
 int fsapfs_test_encrypted_image_build(
      uint8_t *image,
@@ -43,7 +50,7 @@ int fsapfs_test_encrypted_image_encrypt_container_key_bag(
      uint8_t *image,
      libcerror_error_t **error );
 
-#endif /* !defined( LIBFSAPFS_DLL_IMPORT ) */
+#endif /* defined( HAVE_FSAPFS_TEST_ENCRYPTED_IMAGE ) */
 
 #if defined( __cplusplus )
 }
