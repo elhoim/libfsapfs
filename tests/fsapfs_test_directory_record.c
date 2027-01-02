@@ -1404,6 +1404,282 @@ on_error:
 	return( 0 );
 }
 
+/* Tests reading directory record values with invalid extended fields
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_directory_record_read_value_data_extended_fields(
+     void )
+{
+	/* The number of extended fields, value data size of the first field and size of the data:
+	 * no room for the extended field header, for the field descriptors and for the values and a value that is too large
+	 */
+	uint16_t number_of_fields[ 4 ] = { 0, 1, 4, 1 };
+	uint16_t value_sizes[ 4 ]      = { 8, 8, 8, 200 };
+	size_t data_sizes[ 4 ]         = { 20, 24, 34, 34 };
+
+	uint8_t data[ 64 ];
+
+	libcerror_error_t *error                       = NULL;
+	libfsapfs_directory_record_t *directory_record = NULL;
+	int result                                     = 0;
+	int test_number                                = 0;
+
+	for( test_number = 0;
+	     test_number < 4;
+	     test_number++ )
+	{
+		memory_set(
+		 data,
+		 0,
+		 64 );
+
+		data[ 18 ] = (uint8_t) number_of_fields[ test_number ];
+		data[ 22 ] = 1;
+		data[ 24 ] = (uint8_t) value_sizes[ test_number ];
+
+		result = libfsapfs_directory_record_initialize(
+		          &directory_record,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsapfs_directory_record_read_value_data(
+		          directory_record,
+		          data,
+		          data_sizes[ test_number ],
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libfsapfs_directory_record_free(
+		          &directory_record,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( directory_record != NULL )
+	{
+		libfsapfs_directory_record_free(
+		 &directory_record,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests the functions with invalid arguments and values
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_directory_record_invalid_arguments(
+     void )
+{
+	uint8_t data[ 64 ]                             = { 0 };
+	libcerror_error_t *error                       = NULL;
+	libfsapfs_directory_record_t *directory_record = NULL;
+	int result                                     = 0;
+	int test_number                                = 0;
+
+	result = libfsapfs_directory_record_initialize(
+	          &directory_record,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( test_number = 0;
+	     test_number < 3;
+	     test_number++ )
+	{
+		switch( test_number )
+		{
+			case 0:
+				result = libfsapfs_directory_record_read_key_data( directory_record, NULL, 64, &error );
+				break;
+
+			case 1:
+				result = libfsapfs_directory_record_read_key_data( directory_record, data, 4, &error );
+				break;
+
+			case 2:
+				result = libfsapfs_directory_record_read_key_data( directory_record, data, 16, &error );
+				break;
+		}
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	result = libfsapfs_directory_record_free(
+	          &directory_record,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( directory_record != NULL )
+	{
+		libfsapfs_directory_record_free(
+		 &directory_record,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests reading data with failing memory functions
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_directory_record_memory_failures(
+     void )
+{
+	int *attempts_before_fail[ 3 ] = {
+		&fsapfs_test_malloc_attempts_before_fail,
+		&fsapfs_test_memset_attempts_before_fail,
+		&fsapfs_test_memcpy_attempts_before_fail };
+
+	libcerror_error_t *error                       = NULL;
+	libfsapfs_directory_record_t *directory_record = NULL;
+	int function_index                             = 0;
+	int result                                     = 0;
+	int test_number                                = 0;
+
+	for( function_index = 0;
+	     function_index < 3;
+	     function_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 1000;
+		     test_number++ )
+		{
+			result = libfsapfs_directory_record_initialize(
+			          &directory_record,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			*( attempts_before_fail[ function_index ] ) = test_number;
+
+			result = libfsapfs_directory_record_read_key_data(
+			          directory_record,
+			          fsapfs_test_directory_record_key_data1,
+			          23,
+			          &error );
+
+			if( *( attempts_before_fail[ function_index ] ) != -1 )
+			{
+				*( attempts_before_fail[ function_index ] ) = -1;
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				result = libfsapfs_directory_record_free(
+				          &directory_record,
+				          &error );
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				break;
+			}
+			/* A function that does not use the result of the failing call succeeds
+			 */
+			if( result != 1 )
+			{
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+			}
+			result = libfsapfs_directory_record_free(
+			          &directory_record,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		FSAPFS_TEST_ASSERT_LESS_THAN_INT(
+		 "test_number",
+		 test_number,
+		 1000 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( directory_record != NULL )
+	{
+		libfsapfs_directory_record_free(
+		 &directory_record,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -1446,6 +1722,22 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_directory_record_getters",
 	 fsapfs_test_directory_record_getters );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_directory_record_read_value_data_extended_fields",
+	 fsapfs_test_directory_record_read_value_data_extended_fields );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_directory_record_invalid_arguments",
+	 fsapfs_test_directory_record_invalid_arguments );
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_directory_record_memory_failures",
+	 fsapfs_test_directory_record_memory_failures );
+
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 

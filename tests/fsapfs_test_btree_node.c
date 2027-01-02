@@ -22,6 +22,7 @@
 #include <common.h>
 #include <byte_stream.h>
 #include <file_stream.h>
+#include <memory.h>
 #include <types.h>
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
@@ -1254,6 +1255,295 @@ on_error:
 	return( 0 );
 }
 
+/* Tests reading a B-tree node with header and entry values out of bounds
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_btree_node_read_data_values_out_of_bounds(
+     void )
+{
+	/* The offsets of 16-bit values that are set to 0xffff: number of keys, entries data
+	 * offset and size and unused data offset
+	 */
+	int offsets[ 4 ] = {
+		36, 40, 42, 44 };
+
+	uint8_t data[ 4096 ];
+
+	libcerror_error_t *error           = NULL;
+	libfsapfs_btree_node_t *btree_node = NULL;
+	int result                         = 0;
+	int test_number                    = 0;
+
+	for( test_number = 0;
+	     test_number < 4;
+	     test_number++ )
+	{
+		memory_copy(
+		 data,
+		 fsapfs_test_btree_node_data1,
+		 4096 );
+
+		data[ offsets[ test_number ] ]     = 0xff;
+		data[ offsets[ test_number ] + 1 ] = 0xff;
+
+		result = libfsapfs_btree_node_initialize(
+		          &btree_node,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsapfs_btree_node_read_data(
+		          btree_node,
+		          data,
+		          4096,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libfsapfs_btree_node_free(
+		          &btree_node,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( btree_node != NULL )
+	{
+		libfsapfs_btree_node_free(
+		 &btree_node,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests reading a B-tree node with an entry of which the key or value is out of bounds
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_btree_node_read_data_entry_out_of_bounds(
+     void )
+{
+	/* The offsets in the first entry of the table of contents of: key size and value size
+	 */
+	int offsets[ 2 ] = {
+		58, 62 };
+
+	uint8_t data[ 4096 ];
+
+	libcerror_error_t *error           = NULL;
+	libfsapfs_btree_node_t *btree_node = NULL;
+	int result                         = 0;
+	int test_number                    = 0;
+
+	for( test_number = 0;
+	     test_number < 2;
+	     test_number++ )
+	{
+		memory_copy(
+		 data,
+		 fsapfs_test_btree_node_data1,
+		 4096 );
+
+		data[ offsets[ test_number ] ]     = 0xff;
+		data[ offsets[ test_number ] + 1 ] = 0x7f;
+
+		/* The first entry of the data has no value, give it one
+		 */
+		if( test_number == 1 )
+		{
+			data[ 60 ] = 0x08;
+			data[ 61 ] = 0x00;
+		}
+		result = libfsapfs_btree_node_initialize(
+		          &btree_node,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+
+		result = libfsapfs_btree_node_read_data(
+		          btree_node,
+		          data,
+		          4096,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libfsapfs_btree_node_free(
+		          &btree_node,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( btree_node != NULL )
+	{
+		libfsapfs_btree_node_free(
+		 &btree_node,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests reading a B-tree node with failing memory functions
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_btree_node_memory_failures(
+     void )
+{
+	int *attempts_before_fail[ 4 ] = {
+		&fsapfs_test_malloc_attempts_before_fail,
+		&fsapfs_test_memset_attempts_before_fail,
+		&fsapfs_test_memcpy_attempts_before_fail,
+		&fsapfs_test_realloc_attempts_before_fail };
+
+	libcerror_error_t *error           = NULL;
+	libfsapfs_btree_node_t *btree_node = NULL;
+	int function_index                 = 0;
+	int result                         = 0;
+	int test_number                    = 0;
+
+	for( function_index = 0;
+	     function_index < 4;
+	     function_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 1000;
+		     test_number++ )
+		{
+			result = libfsapfs_btree_node_initialize(
+			          &btree_node,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			*( attempts_before_fail[ function_index ] ) = test_number;
+
+			result = libfsapfs_btree_node_read_data(
+			          btree_node,
+			          fsapfs_test_btree_node_data1,
+			          4096,
+			          &error );
+
+			if( *( attempts_before_fail[ function_index ] ) != -1 )
+			{
+				*( attempts_before_fail[ function_index ] ) = -1;
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				result = libfsapfs_btree_node_free(
+				          &btree_node,
+				          &error );
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				break;
+			}
+			/* A function that does not use the result of the failing call succeeds
+			 */
+			if( result != 1 )
+			{
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+			}
+			result = libfsapfs_btree_node_free(
+			          &btree_node,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		FSAPFS_TEST_ASSERT_LESS_THAN_INT(
+		 "test_number",
+		 test_number,
+		 1000 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( btree_node != NULL )
+	{
+		libfsapfs_btree_node_free(
+		 &btree_node,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -1273,6 +1563,10 @@ int main(
 	libcerror_error_t *error           = NULL;
 	libfsapfs_btree_node_t *btree_node = NULL;
 	int result                         = 0;
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_btree_node_read_data_values_out_of_bounds",
+	 fsapfs_test_btree_node_read_data_values_out_of_bounds );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
@@ -1368,6 +1662,18 @@ int main(
 	 error );
 
 #endif /* !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 ) */
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_btree_node_read_data_entry_out_of_bounds",
+	 fsapfs_test_btree_node_read_data_entry_out_of_bounds );
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_btree_node_memory_failures",
+	 fsapfs_test_btree_node_memory_failures );
+
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 

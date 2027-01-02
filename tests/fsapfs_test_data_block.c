@@ -780,6 +780,130 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the functions with invalid arguments and values
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_data_block_invalid_arguments(
+     void )
+{
+	uint8_t data[ 16 ];
+	libfsapfs_data_block_t large_data_block;
+	libfsapfs_data_block_t no_data_block;
+	libfsapfs_io_handle_t *io_handle   = NULL;
+	libcerror_error_t *error           = NULL;
+	libfsapfs_data_block_t *data_block = NULL;
+	int result                         = 0;
+	int test_number                    = 0;
+
+	result = libfsapfs_data_block_initialize(
+	          &data_block,
+	          16,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->bytes_per_sector = 0;
+
+	no_data_block.data         = NULL;
+	no_data_block.data_size    = 16;
+	large_data_block.data      = data;
+	large_data_block.data_size = (size_t) SSIZE_MAX + 1;
+
+	for( test_number = 0;
+	     test_number < 6;
+	     test_number++ )
+	{
+		switch( test_number )
+		{
+			case 0:
+				result = libfsapfs_data_block_clear_data( &no_data_block, &error );
+				break;
+
+			case 1:
+				result = libfsapfs_data_block_clear_data( &large_data_block, &error );
+				break;
+
+			case 2:
+				result = libfsapfs_data_block_read( &no_data_block, io_handle, NULL, NULL, 0, 0, &error );
+				break;
+
+			case 3:
+				result = libfsapfs_data_block_read( &large_data_block, io_handle, NULL, NULL, 0, 0, &error );
+				break;
+
+			case 4:
+				result = libfsapfs_data_block_read( data_block, NULL, NULL, NULL, 0, 0, &error );
+				break;
+
+			case 5:
+				result = libfsapfs_data_block_read( data_block, io_handle, NULL, NULL, 0, 0, &error );
+				break;
+		}
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	result = libfsapfs_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_data_block_free(
+	          &data_block,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( data_block != NULL )
+	{
+		libfsapfs_data_block_free(
+		 &data_block,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libfsapfs_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -814,6 +938,10 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_data_block_read",
 	 fsapfs_test_data_block_read );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_data_block_invalid_arguments",
+	 fsapfs_test_data_block_invalid_arguments );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 

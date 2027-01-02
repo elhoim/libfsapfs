@@ -31,6 +31,7 @@
 
 #include "fsapfs_test_functions.h"
 #include "fsapfs_test_libbfio.h"
+#include "fsapfs_test_libcdata.h"
 #include "fsapfs_test_libcerror.h"
 #include "fsapfs_test_libfdata.h"
 #include "fsapfs_test_libfsapfs.h"
@@ -1230,6 +1231,1119 @@ on_error:
 	return( 0 );
 }
 
+/* Creates a data block vector of an image of which the size is a multiple of 4096
+ * Returns 1 if successful or -1 on error
+ */
+static int fsapfs_test_object_map_btree_initialize_data_block_vector(
+            libfdata_vector_t **data_block_vector,
+            libfsapfs_io_handle_t *io_handle,
+            size64_t image_size,
+            libcerror_error_t **error )
+{
+	libfsapfs_container_data_handle_t *container_data_handle = NULL;
+	int element_index                                        = 0;
+
+	if( libfsapfs_container_data_handle_initialize(
+	     &container_data_handle,
+	     io_handle,
+	     error ) != 1 )
+	{
+		return( -1 );
+	}
+	if( libfdata_vector_initialize(
+	     data_block_vector,
+	     4096,
+	     (intptr_t *) container_data_handle,
+	     (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_container_data_handle_free,
+	     NULL,
+	     (int (*)(intptr_t *, intptr_t *, libfdata_vector_t *, libfdata_cache_t *, int, int, off64_t, size64_t, uint32_t, uint8_t, libcerror_error_t **)) &libfsapfs_container_data_handle_read_data_block,
+	     NULL,
+	     LIBFDATA_DATA_HANDLE_FLAG_MANAGED,
+	     error ) != 1 )
+	{
+		libfsapfs_container_data_handle_free(
+		 &container_data_handle,
+		 NULL );
+
+		return( -1 );
+	}
+	/* The data block vector manages the container data handle
+	 */
+	return( libfdata_vector_append_segment(
+	         *data_block_vector,
+	         &element_index,
+	         0,
+	         0,
+	         image_size,
+	         0,
+	         error ) );
+}
+
+/* Tests the functions that read object map B-tree nodes with damaged nodes
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_object_map_btree_damaged_nodes(
+     void )
+{
+	libfsapfs_btree_entry_t *entries[ 8 ];
+	libfsapfs_btree_entry_t saved_entries[ 8 ];
+
+	/* Values in the root node (block 3), also read as a sub node, that are not supported:
+	 * object type, object subtype, flags, footer node size, key size and value size
+	 */
+	int damaged_offsets[ 9 ] = {
+		3 * 4096 + 24, 3 * 4096 + 28, 3 * 4096 + 32, 3 * 4096 + 4060, 3 * 4096 + 4064, 3 * 4096 + 4068,
+		3 * 4096 + 24, 3 * 4096 + 28, 3 * 4096 + 32 };
+	uint8_t damaged_values[ 9 ] = {
+		0x09, 0x09, 0x0e, 0x01, 0x01, 0x01,
+		0x09, 0x09, 0x0f };
+
+	libbfio_handle_t *file_io_handle               = NULL;
+	libcdata_array_t *entries_array                = NULL;
+	libcerror_error_t *error                       = NULL;
+	libfdata_vector_t *data_block_vector           = NULL;
+	libfsapfs_btree_node_header_t *node_header     = NULL;
+	libfsapfs_btree_node_t *node                   = NULL;
+	libfsapfs_btree_node_t *root_node              = NULL;
+	libfsapfs_io_handle_t *io_handle               = NULL;
+	libfsapfs_object_map_btree_t *object_map_btree = NULL;
+	libfsapfs_btree_entry_t *btree_entry           = NULL;
+	uint8_t *image                                 = NULL;
+	uint8_t saved_value                            = 0;
+	int entry_index                                = 0;
+	int mutation                                   = 0;
+	int number_of_entries                          = 0;
+	int result                                     = 0;
+	int test_number                                = 0;
+
+	image = (uint8_t *) memory_allocate(
+	                     FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "image",
+	 image );
+
+	result = fsapfs_test_synthetic_image_build(
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = fsapfs_test_open_file_io_handle(
+	          &file_io_handle,
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->block_size     = 4096;
+	io_handle->container_size = FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE;
+
+	result = fsapfs_test_object_map_btree_initialize_data_block_vector(
+	          &data_block_vector,
+	          io_handle,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_object_map_btree_initialize(
+	          &object_map_btree,
+	          io_handle,
+	          data_block_vector,
+	          3,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_btree_node_initialize(
+	          &node,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_btree_node_read_data(
+	          node,
+	          &( image[ 3 * 4096 ] ),
+	          4096,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_btree_node_get_number_of_entries(
+	          node,
+	          &number_of_entries,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_LESS_THAN_INT(
+	 "number_of_entries",
+	 number_of_entries,
+	 9 );
+
+	for( entry_index = 0;
+	     entry_index < number_of_entries;
+	     entry_index++ )
+	{
+		result = libfsapfs_btree_node_get_entry_by_index(
+		          node,
+		          entry_index,
+		          &( entries[ entry_index ] ),
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		saved_entries[ entry_index ] = *( entries[ entry_index ] );
+	}
+	node_header   = node->node_header;
+	entries_array = node->entries_array;
+
+	/* Mutations: 0: missing node header, 1: other node type, 2: missing entries array,
+	 * 3: missing entry, 4: missing key data, 5: key data too small, 6: key data of the common
+	 * header only, 7: value data of the wrong size
+	 */
+	for( mutation = 0;
+	     mutation < 8;
+	     mutation++ )
+	{
+		if( mutation == 0 )
+		{
+			node->node_header = NULL;
+		}
+		else if( mutation == 1 )
+		{
+			node_header->flags ^= 0x0002;
+		}
+		else if( mutation == 2 )
+		{
+			node->entries_array = NULL;
+		}
+		for( entry_index = 0;
+		     entry_index < number_of_entries;
+		     entry_index++ )
+		{
+			if( mutation == 3 )
+			{
+				result = libcdata_array_set_entry_by_index(
+				          entries_array,
+				          entry_index,
+				          NULL,
+				          &error );
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+			}
+			else if( mutation == 4 )
+			{
+				entries[ entry_index ]->key_data = NULL;
+			}
+			else if( mutation == 5 )
+			{
+				entries[ entry_index ]->key_data_size = 4;
+			}
+			else if( mutation == 6 )
+			{
+				entries[ entry_index ]->key_data_size = 8;
+			}
+			else if( mutation == 7 )
+			{
+				entries[ entry_index ]->value_data_size = 1;
+			}
+		}
+		result = libfsapfs_object_map_btree_get_entry_from_node_by_identifier(
+		          object_map_btree,
+		          node,
+		          0x402,
+		          1,
+		          &btree_entry,
+		          &error );
+
+		/* Restore the node
+		 */
+		node->node_header   = node_header;
+		node->entries_array = entries_array;
+
+		if( mutation == 1 )
+		{
+			node_header->flags ^= 0x0002;
+		}
+		for( entry_index = 0;
+		     entry_index < number_of_entries;
+		     entry_index++ )
+		{
+			*( entries[ entry_index ] ) = saved_entries[ entry_index ];
+
+			if( mutation == 3 )
+			{
+				libcdata_array_set_entry_by_index(
+				 entries_array,
+				 entry_index,
+				 (intptr_t *) entries[ entry_index ],
+				 NULL );
+			}
+		}
+		/* A mutation that does not change what the function reads has no effect
+		 */
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 ( ( ( mutation == 1 ) || ( mutation == 7 ) ) ? 1 : -1 ) );
+
+		if( error != NULL )
+		{
+			libcerror_error_free(
+			 &error );
+		}
+	}
+	result = libfsapfs_btree_node_free(
+	          &node,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test get_root_node and get_sub_node with unsupported values
+	 */
+	for( test_number = 0;
+	     test_number < 9;
+	     test_number++ )
+	{
+		saved_value = image[ damaged_offsets[ test_number ] ];
+
+		image[ damaged_offsets[ test_number ] ] = damaged_values[ test_number ];
+
+		/* A new B-tree has no cached nodes
+		 */
+		result = libfsapfs_object_map_btree_free(
+		          &object_map_btree,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsapfs_object_map_btree_initialize(
+		          &object_map_btree,
+		          io_handle,
+		          data_block_vector,
+		          3,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		if( test_number < 6 )
+		{
+			result = libfsapfs_object_map_btree_get_root_node(
+			          object_map_btree,
+			          file_io_handle,
+			          3,
+			          &root_node,
+			          &error );
+		}
+		else
+		{
+			result = libfsapfs_object_map_btree_get_sub_node(
+			          object_map_btree,
+			          file_io_handle,
+			          3,
+			          &root_node,
+			          &error );
+		}
+		image[ damaged_offsets[ test_number ] ] = saved_value;
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NULL(
+		 "root_node",
+		 root_node );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Test block numbers out of bounds
+	 */
+	result = libfsapfs_object_map_btree_get_root_node(
+	          object_map_btree,
+	          file_io_handle,
+	          (uint64_t) INT_MAX + 1,
+	          &root_node,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_object_map_btree_get_sub_node(
+	          object_map_btree,
+	          file_io_handle,
+	          (uint64_t) INT_MAX + 1,
+	          &root_node,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Clean up
+	 */
+	result = libfsapfs_object_map_btree_free(
+	          &object_map_btree,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfdata_vector_free(
+	          &data_block_vector,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = fsapfs_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	memory_free(
+	 image );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( node != NULL )
+	{
+		libfsapfs_btree_node_free(
+		 &node,
+		 NULL );
+	}
+	if( object_map_btree != NULL )
+	{
+		libfsapfs_object_map_btree_free(
+		 &object_map_btree,
+		 NULL );
+	}
+	if( data_block_vector != NULL )
+	{
+		libfdata_vector_free(
+		 &data_block_vector,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libfsapfs_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( image != NULL )
+	{
+		memory_free(
+		 image );
+	}
+	return( 0 );
+}
+
+/* Tests lookups in an object map B-tree with missing caches and a damaged cached root node
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_object_map_btree_cached_nodes(
+     void )
+{
+	libbfio_handle_t *file_io_handle               = NULL;
+	libcerror_error_t *error                       = NULL;
+	libfcache_cache_t *saved_cache                 = NULL;
+	libfdata_vector_t *data_block_vector           = NULL;
+	libfsapfs_btree_entry_t *entry                 = NULL;
+	libfsapfs_btree_node_header_t *node_header     = NULL;
+	libfsapfs_btree_node_t *node                   = NULL;
+	libfsapfs_io_handle_t *io_handle               = NULL;
+	libfsapfs_object_map_btree_t *object_map_btree = NULL;
+	uint8_t *image                                 = NULL;
+	int result                                     = 0;
+	int test_number                                = 0;
+	libfsapfs_btree_entry_t saved_entry;
+
+	libfsapfs_object_map_descriptor_t *descriptor            = NULL;
+
+	image = (uint8_t *) memory_allocate(
+	                     FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "image",
+	 image );
+
+	result = fsapfs_test_synthetic_image_build(
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = fsapfs_test_open_file_io_handle(
+	          &file_io_handle,
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->block_size     = 4096;
+	io_handle->container_size = FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE;
+
+	result = fsapfs_test_object_map_btree_initialize_data_block_vector(
+	          &data_block_vector,
+	          io_handle,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test cases: 0: missing node cache, 1: missing data block cache, 2: missing node header,
+	 * 3: key data too small, 4: value data too small, 5: descriptor already set
+	 */
+	for( test_number = 0;
+	     test_number < 6;
+	     test_number++ )
+	{
+		result = libfsapfs_object_map_btree_initialize(
+		          &object_map_btree,
+          io_handle,
+          data_block_vector,
+          3,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		saved_cache = NULL;
+		node_header = NULL;
+		entry       = NULL;
+		node        = NULL;
+
+		if( test_number == 0 )
+		{
+			saved_cache                  = object_map_btree->node_cache;
+			object_map_btree->node_cache = NULL;
+		}
+		else if( test_number == 1 )
+		{
+			saved_cache                        = object_map_btree->data_block_cache;
+			object_map_btree->data_block_cache = NULL;
+		}
+		else if( test_number < 5 )
+		{
+			result = libfsapfs_object_map_btree_get_root_node(
+			          object_map_btree,
+			          file_io_handle,
+			          3,
+			          &node,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			result = libfsapfs_btree_node_get_entry_by_index(
+			          node,
+			          0,
+			          &entry,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			saved_entry = *entry;
+			node_header = node->node_header;
+
+			if( test_number == 2 )
+			{
+				node->node_header = NULL;
+			}
+			else if( test_number == 3 )
+			{
+				entry->key_data_size = 8;
+			}
+			else
+			{
+				entry->value_data_size = 8;
+			}
+		}
+		else
+		{
+			descriptor = (libfsapfs_object_map_descriptor_t *) 0x12345678UL;
+		}
+		result = libfsapfs_object_map_btree_get_descriptor_by_object_identifier(
+		          object_map_btree,
+		          file_io_handle,
+		          0x402,
+		          1,
+		          &descriptor,
+		          &error );
+
+		if( test_number == 0 )
+		{
+			object_map_btree->node_cache = saved_cache;
+		}
+		else if( test_number == 1 )
+		{
+			object_map_btree->data_block_cache = saved_cache;
+		}
+		else if( test_number < 5 )
+		{
+			node->node_header = node_header;
+			*entry            = saved_entry;
+		}
+		else
+		{
+			descriptor = NULL;
+		}
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NULL(
+		 "descriptor",
+		 descriptor );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libfsapfs_object_map_btree_free(
+		          &object_map_btree,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	result = libfdata_vector_free(
+	          &data_block_vector,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = fsapfs_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	memory_free(
+	 image );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( object_map_btree != NULL )
+	{
+		libfsapfs_object_map_btree_free(
+		 &object_map_btree,
+		 NULL );
+	}
+	if( data_block_vector != NULL )
+	{
+		libfdata_vector_free(
+		 &data_block_vector,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libfsapfs_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( image != NULL )
+	{
+		memory_free(
+		 image );
+	}
+	return( 0 );
+}
+
+/* Tests retrieving a descriptor of an object that has values for multiple transactions
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_object_map_btree_transactions(
+     void )
+{
+	/* The transaction identifier that is looked up and the physical address found
+	 */
+	uint64_t transaction_identifiers[ 4 ] = { 5, 7, 8, 9 };
+	uint64_t physical_addresses[ 4 ]      = { 11, 11, 11, 12 };
+
+	libbfio_handle_t *file_io_handle               = NULL;
+	libcerror_error_t *error                       = NULL;
+	libfdata_vector_t *data_block_vector           = NULL;
+	libfsapfs_io_handle_t *io_handle               = NULL;
+	libfsapfs_object_map_btree_t *object_map_btree = NULL;
+	libfsapfs_object_map_descriptor_t *descriptor  = NULL;
+	uint8_t *image                                 = NULL;
+	int result                                     = 0;
+	int test_number                                = 0;
+
+	image = (uint8_t *) memory_allocate(
+	                     FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "image",
+	 image );
+
+	result = fsapfs_test_synthetic_image_build(
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Block 3 is the container object map leaf node, give it the entries of object 0x402 for
+	 * the transactions 5 and 9
+	 */
+	image[ ( 3 * 4096 ) + 36 ] = 2;
+
+	byte_stream_copy_from_uint16_little_endian(
+	 &( image[ ( 3 * 4096 ) + 60 ] ),
+	 (uint16_t) 16 );
+	byte_stream_copy_from_uint16_little_endian(
+	 &( image[ ( 3 * 4096 ) + 62 ] ),
+	 (uint16_t) 32 );
+
+	/* The table of contents is 16 bytes, so that the keys start at offset 72
+	 */
+	byte_stream_copy_from_uint64_little_endian(
+	 &( image[ ( 3 * 4096 ) + 80 ] ),
+	 (uint64_t) 5 );
+	byte_stream_copy_from_uint64_little_endian(
+	 &( image[ ( 3 * 4096 ) + 88 ] ),
+	 (uint64_t) 0x402 );
+	byte_stream_copy_from_uint64_little_endian(
+	 &( image[ ( 3 * 4096 ) + 96 ] ),
+	 (uint64_t) 9 );
+
+	byte_stream_copy_from_uint64_little_endian(
+	 &( image[ ( 3 * 4096 ) + 4056 - 16 + 8 ] ),
+	 (uint64_t) 11 );
+	byte_stream_copy_from_uint32_little_endian(
+	 &( image[ ( 3 * 4096 ) + 4056 - 32 + 4 ] ),
+	 (uint32_t) 4096 );
+	byte_stream_copy_from_uint64_little_endian(
+	 &( image[ ( 3 * 4096 ) + 4056 - 32 + 8 ] ),
+	 (uint64_t) 12 );
+
+	fsapfs_test_synthetic_image_set_block_checksum(
+	 &( image[ 3 * 4096 ] ) );
+
+	result = fsapfs_test_open_file_io_handle(
+	          &file_io_handle,
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->block_size     = 4096;
+	io_handle->container_size = FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE;
+
+	result = fsapfs_test_object_map_btree_initialize_data_block_vector(
+	          &data_block_vector,
+	          io_handle,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_object_map_btree_initialize(
+	          &object_map_btree,
+	          io_handle,
+	          data_block_vector,
+	          3,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( test_number = 0;
+	     test_number < 4;
+	     test_number++ )
+	{
+		result = libfsapfs_object_map_btree_get_descriptor_by_object_identifier(
+		          object_map_btree,
+		          file_io_handle,
+		          0x402,
+		          transaction_identifiers[ test_number ],
+		          &descriptor,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		FSAPFS_TEST_ASSERT_EQUAL_UINT64(
+		 "descriptor->physical_address",
+		 descriptor->physical_address,
+		 physical_addresses[ test_number ] );
+
+		result = libfsapfs_object_map_descriptor_free(
+		          &descriptor,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	/* There is no value before the first transaction
+	 */
+	result = libfsapfs_object_map_btree_get_descriptor_by_object_identifier(
+	          object_map_btree,
+	          file_io_handle,
+	          0x402,
+	          4,
+	          &descriptor,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = libfsapfs_object_map_btree_free(
+	          &object_map_btree,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfdata_vector_free(
+	          &data_block_vector,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = fsapfs_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	memory_free(
+	 image );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( object_map_btree != NULL )
+	{
+		libfsapfs_object_map_btree_free(
+		 &object_map_btree,
+		 NULL );
+	}
+	if( data_block_vector != NULL )
+	{
+		libfdata_vector_free(
+		 &data_block_vector,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libfsapfs_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( image != NULL )
+	{
+		memory_free(
+		 image );
+	}
+	return( 0 );
+}
+
+/* Tests the functions that read B-tree nodes with missing arguments
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_object_map_btree_missing_arguments(
+     void )
+{
+	uint8_t value_data[ 8 ]                        = { 0 };
+	libfsapfs_btree_entry_t *btree_entry           = NULL;
+	libfsapfs_btree_node_t *node                   = (libfsapfs_btree_node_t *) value_data;
+	libcerror_error_t *error                       = NULL;
+	libfsapfs_object_map_btree_t *object_map_btree = NULL;
+	int result                                     = 0;
+
+	result = libfsapfs_object_map_btree_initialize(
+	          &object_map_btree,
+	          NULL,
+	          NULL,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_object_map_btree_get_entry_from_node_by_identifier(
+	          NULL,
+	          node,
+	          1,
+	          1,
+	          &btree_entry,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_object_map_btree_get_entry_from_node_by_identifier(
+	          object_map_btree,
+	          node,
+	          1,
+	          1,
+	          NULL,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_object_map_btree_free(
+	          &object_map_btree,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( object_map_btree != NULL )
+	{
+		libfsapfs_object_map_btree_free(
+		 &object_map_btree,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -1260,6 +2374,22 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_object_map_btree_branch_and_leaf",
 	 fsapfs_test_object_map_btree_branch_and_leaf );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_object_map_btree_damaged_nodes",
+	 fsapfs_test_object_map_btree_damaged_nodes );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_object_map_btree_cached_nodes",
+	 fsapfs_test_object_map_btree_cached_nodes );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_object_map_btree_transactions",
+	 fsapfs_test_object_map_btree_transactions );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_object_map_btree_missing_arguments",
+	 fsapfs_test_object_map_btree_missing_arguments );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 

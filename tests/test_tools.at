@@ -318,7 +318,7 @@ SETUP_HELPER_FUNCTIONS
 
 RUN_TEST_BINARIES(
   [SKIP_TOOLS_TESTS],
-  [tools_bodyfile tools_digest_hash tools_getopt tools_info_handle tools_mount_file_entry tools_mount_file_system tools_mount_handle tools_mount_path_string tools_output tools_path_string tools_signal])
+  [tools_bodyfile tools_digest_hash tools_getopt tools_info_handle tools_mount_file_entry tools_mount_file_system tools_mount_fuse tools_mount_handle tools_mount_path_string tools_output tools_path_string tools_signal])
 
 RUN_TEST_FSAPFSTOOL_AND_COMPARE_STDOUT(
   [fsapfsinfo],
@@ -336,3 +336,126 @@ RUN_TEST_FSAPFSTOOL_AND_COMPARE_BODYFILE(
   [fsapfsinfo],
   [fsapfsinfo_bodyfile_fs],
   test_inputs_fsapfsinfo_bodyfile_fs)
+
+AT_TEST_HELPER_FN(
+  [write_synthetic_image],
+  [filename encrypted],
+  [Writes the synthetic APFS container image of the test programs to a file],
+  [if test -x "$abs_builddir/fsapfs_test_tools_info_handle"; then
+    "$abs_builddir/fsapfs_test_tools_info_handle" "$[]@"
+  elif test -x "$abs_builddir/fsapfs_test_tools_info_handle.exe"; then
+    WINEDEBUG=-all "$abs_builddir/fsapfs_test_tools_info_handle.exe" "$[]@"
+  else
+    echo "Missing binary: fsapfs_test_tools_info_handle"
+    return 127
+  fi
+  ])
+
+AT_SETUP([fsapfsinfo options])
+AT_SKIP_IF([test -n "${SKIP_TOOLS_TESTS}"])
+
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsinfo -h], [0], [stdout], [ignore])
+AT_CHECK([grep -c "Usage: fsapfsinfo" stdout], [0], [ignore])
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsinfo -V], [0], [stdout], [ignore])
+AT_CHECK([grep -c "Copyright (C)" stdout], [0], [ignore])
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsinfo -Z], [1], [stdout], [stderr])
+AT_CHECK([grep -c "Invalid argument" stderr], [0], [ignore])
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsinfo], [1], [ignore], [stderr])
+AT_CHECK([grep -c "Missing source container" stderr], [0], [ignore])
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsinfo missing.raw], [1], [ignore], [stderr])
+AT_CHECK([grep -c "Unable to open: missing.raw" stderr], [0], [ignore])
+
+AT_CLEANUP
+
+AT_SETUP([fsapfsinfo with a synthetic image])
+AT_SKIP_IF([test -n "${SKIP_TOOLS_TESTS}"])
+
+dnl Prevent MSYS2 from converting paths in the image into Windows paths
+MSYS2_ARG_CONV_EXCL="/hello.txt;/missing;/subdir"
+export MSYS2_ARG_CONV_EXCL
+
+AT_CHECK([ath_fn_write_synthetic_image image.raw], [0], [ignore], [ignore])
+
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsinfo image.raw], [0], [stdout], [ignore])
+AT_CHECK([grep -c "Name.*: TestVolume" stdout], [0], [ignore])
+AT_CHECK([grep -c "Name.*: snap1" stdout], [0], [ignore])
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsinfo -f 1 -o 0 -p password -r password -v image.raw], [0], [stdout], [ignore])
+AT_CHECK([grep -c "Name.*: TestVolume" stdout], [0], [ignore])
+
+dnl Unsupported values of the file system index and offset are ignored
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsinfo -f abc -o abc image.raw], [0], [stdout], [stderr])
+AT_CHECK([grep -c "Unsupported file system index defaulting to: all" stderr], [0], [ignore])
+AT_CHECK([grep -c "Unsupported volume offset defaulting to: 0" stderr], [0], [ignore])
+
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsinfo -E 16 image.raw], [0], [stdout], [ignore])
+AT_CHECK([grep -c "Name.*: hello.txt" stdout], [0], [ignore])
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsinfo -E all image.raw], [0], [stdout], [ignore])
+AT_CHECK([grep -c "Name.*: devnode" stdout], [0], [ignore])
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsinfo -E 99 image.raw], [1], [ignore], [stderr])
+AT_CHECK([grep -c "Unable to print file entry: 99" stderr], [0], [ignore])
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsinfo -E abc image.raw], [1], [ignore], [stderr])
+AT_CHECK([grep -c "Unable to copy file entry identifier string" stderr], [0], [ignore])
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsinfo -E 17000000000000000000 image.raw], [1], [ignore], [stderr])
+AT_CHECK([grep -c "Invalid file entry identifier value out of bounds" stderr], [0], [ignore])
+
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsinfo -F /subdir/nested.txt image.raw], [0], [stdout], [ignore])
+AT_CHECK([grep -c "Name.*: nested.txt" stdout], [0], [ignore])
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsinfo -F /missing image.raw], [1], [ignore], [stderr])
+AT_CHECK([grep -c "file entry not found" stderr], [0], [ignore])
+
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsinfo -H image.raw], [0], [stdout], [ignore])
+AT_CHECK([grep -c "/subdir/nested.txt" stdout], [0], [ignore])
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsinfo -B bodyfile -d -H image.raw], [0], [ignore], [ignore])
+dnl The MD5 of "Hello, APFS!\n"
+AT_CHECK([grep -c "^9a14e2fc1f3d6c98aa1940b507f0e135|.*/hello.txt|16|" bodyfile], [0], [ignore])
+
+AT_CLEANUP
+
+AT_SETUP([fsapfsmount options and errors])
+AT_SKIP_IF([test -n "${SKIP_TOOLS_TESTS}"])
+
+AT_CHECK([ath_fn_write_synthetic_image image.raw], [0], [ignore], [ignore])
+
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsmount -h], [0], [stdout], [ignore])
+AT_CHECK([grep -c "Usage: fsapfsmount" stdout], [0], [ignore])
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsmount -V], [0], [stdout], [ignore])
+AT_CHECK([grep -c "Copyright (C)" stdout], [0], [ignore])
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsmount -Z], [1], [stdout], [stderr])
+AT_CHECK([grep -c "Invalid argument" stderr], [0], [ignore])
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsmount], [1], [ignore], [stderr])
+AT_CHECK([grep -c "Missing source container" stderr], [0], [ignore])
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsmount image.raw], [1], [ignore], [stderr])
+AT_CHECK([grep -c "Missing mount point" stderr], [0], [ignore])
+
+dnl The mount point does not exist, so that nothing is ever mounted
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsmount -o abc image.raw missing/mount_point], [1], [ignore], [stderr])
+AT_CHECK([grep -c "Unable to set container offset" stderr], [0], [ignore])
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsmount -f abc missing.raw missing/mount_point], [1], [ignore], [stderr])
+AT_CHECK([grep -c "Unsupported file system index defaulting to: all" stderr], [0], [ignore])
+AT_CHECK([grep -c "Unable to open source container" stderr], [0], [ignore])
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsmount -p password -r password -v image.raw missing/mount_point], [1], [ignore], [ignore])
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsmount -X ro image.raw missing/mount_point], [1], [ignore], [ignore])
+
+AT_CLEANUP
+
+AT_SETUP([fsapfsinfo and fsapfsmount with an encrypted volume])
+AT_SKIP_IF([test -n "${SKIP_TOOLS_TESTS}"])
+
+dnl Prevent MSYS2 from converting paths in the image into Windows paths
+MSYS2_ARG_CONV_EXCL="/hello.txt;/missing;/subdir"
+export MSYS2_ARG_CONV_EXCL
+
+AT_CHECK([ath_fn_write_synthetic_image image.raw encrypted], [0], [ignore], [ignore])
+
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsinfo -p password -F /hello.txt image.raw], [0], [stdout], [ignore])
+AT_CHECK([grep -c "Name.*: hello.txt" stdout], [0], [ignore])
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsinfo -r password -H image.raw], [0], [stdout], [ignore])
+AT_CHECK([grep -c "/subdir/nested.txt" stdout], [0], [ignore])
+
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsinfo -p wrong image.raw], [0], [stdout], [ignore])
+AT_CHECK([grep -c "Is locked" stdout], [0], [ignore])
+
+AT_CHECK([ath_fn_run_fsapfstools_binary fsapfsmount -p wrong image.raw missing/mount_point], [1], [ignore], [stderr])
+AT_CHECK([grep -c "Unable to unlock source container" stderr], [0], [ignore])
+
+AT_CLEANUP

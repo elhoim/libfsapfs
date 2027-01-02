@@ -537,6 +537,113 @@ on_error:
 	return( 0 );
 }
 
+/* Tests comparing names and strings that are not valid UTF-8 or UTF-16
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_name_compare_invalid_encodings(
+     void )
+{
+	uint8_t invalid_name[ 3 ]   = { 0xe2, 0x80, 0 };
+	uint8_t valid_name[ 2 ]     = { 'a', 0 };
+	uint8_t invalid_utf8[ 2 ]   = { 0xe2, 0x80 };
+	uint8_t valid_utf8[ 1 ]     = { 'a' };
+	uint16_t invalid_utf16[ 1 ] = { 0xdc00 };
+	uint16_t valid_utf16[ 1 ]   = { 'a' };
+
+	libcerror_error_t *error = NULL;
+	int result               = 0;
+
+	result = libfsapfs_name_compare_with_utf8_string(
+	          invalid_name,
+	          3,
+	          valid_utf8,
+	          1,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_name_compare_with_utf8_string(
+	          valid_name,
+	          2,
+	          invalid_utf8,
+	          2,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_name_compare_with_utf16_string(
+	          invalid_name,
+	          3,
+	          valid_utf16,
+	          1,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_name_compare_with_utf16_string(
+	          valid_name,
+	          2,
+	          invalid_utf16,
+	          1,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -571,6 +678,10 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_name_compare_with_utf16_string",
 	 fsapfs_test_name_compare_with_utf16_string );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_name_compare_invalid_encodings",
+	 fsapfs_test_name_compare_invalid_encodings );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 

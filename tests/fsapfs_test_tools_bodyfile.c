@@ -21,6 +21,8 @@
 
 #include <common.h>
 #include <memory.h>
+#include <narrow_string.h>
+#include <system_string.h>
 #include <types.h>
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
@@ -471,6 +473,80 @@ on_error:
 	return( 0 );
 }
 
+#if !defined( HAVE_WIDE_SYSTEM_CHARACTER ) && !defined( WINAPI )
+
+/* Tests escaping of the code points that are not printable
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_tools_bodyfile_escaped_code_points(
+     void )
+{
+	/* The UTF-8 form and the escaped form of U+2029, U+E000, U+F8FF, U+FDD0, U+FFFE,
+	 * U+F0000, U+FFFFD, U+100000 and U+10FFFD
+	 */
+	const char *strings[ 9 ] = {
+		"\xe2\x80\xa9", "\xee\x80\x80", "\xef\xa3\xbf", "\xef\xb7\x90", "\xef\xbf\xbe",
+		"\xf3\xb0\x80\x80", "\xf3\xbf\xbf\xbd", "\xf4\x80\x80\x80", "\xf4\x8f\xbf\xbd" };
+	const char *escaped_strings[ 9 ] = {
+		"\\U00002029", "\\U0000e000", "\\U0000f8ff", "\\U0000fdd0", "\\U0000fffe",
+		"\\U000f0000", "\\U000ffffd", "\\U00100000", "\\U0010fffd" };
+
+	libcerror_error_t *error = NULL;
+	system_character_t *path = NULL;
+	size_t path_size         = 0;
+	int result               = 0;
+	int test_number          = 0;
+
+	for( test_number = 0;
+	     test_number < 9;
+	     test_number++ )
+	{
+		result = bodyfile_path_string_copy_from_file_entry_path(
+		          &path,
+		          &path_size,
+		          strings[ test_number ],
+		          narrow_string_length(
+		           strings[ test_number ] ),
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = narrow_string_compare(
+		          path,
+		          escaped_strings[ test_number ],
+		          11 );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		memory_free(
+		 path );
+
+		path = NULL;
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( path != NULL )
+	{
+		memory_free(
+		 path );
+	}
+	return( 0 );
+}
+
+#endif /* !defined( HAVE_WIDE_SYSTEM_CHARACTER ) && !defined( WINAPI ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -489,6 +565,14 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "bodyfile_path_string_copy_from_file_entry_path",
 	 fsapfs_test_tools_bodyfile_path_string_copy_from_file_entry_path )
+
+#if !defined( HAVE_WIDE_SYSTEM_CHARACTER ) && !defined( WINAPI )
+
+	FSAPFS_TEST_RUN(
+	 "bodyfile_escaped_code_points",
+	 fsapfs_test_tools_bodyfile_escaped_code_points );
+
+#endif /* !defined( HAVE_WIDE_SYSTEM_CHARACTER ) && !defined( WINAPI ) */
 
 	return( EXIT_SUCCESS );
 

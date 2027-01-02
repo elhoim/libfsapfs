@@ -32,6 +32,7 @@
 #include <stdlib.h>
 #endif
 
+#include "fsapfs_test_encrypted_image.h"
 #include "fsapfs_test_functions.h"
 #include "fsapfs_test_getopt.h"
 #include "fsapfs_test_libbfio.h"
@@ -4729,6 +4730,707 @@ on_error:
 	return( 0 );
 }
 
+#if defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT )
+
+/* Opens the synthetic image
+ * Returns the result of the open function, and when successful the identifier and number of volumes
+ */
+static int fsapfs_test_container_open_image(
+            uint8_t *image,
+            uint8_t *identifier,
+            int *number_of_volumes,
+            libcerror_error_t **error )
+{
+	libbfio_handle_t *file_io_handle = NULL;
+	libfsapfs_container_t *container = NULL;
+	int result                       = -1;
+
+	if( ( fsapfs_test_open_file_io_handle(
+	       &file_io_handle,
+	       image,
+	       FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+	       error ) == 1 )
+	 && ( libfsapfs_container_initialize(
+	       &container,
+	       error ) == 1 ) )
+	{
+		result = libfsapfs_container_open_file_io_handle(
+		          container,
+		          file_io_handle,
+		          LIBFSAPFS_OPEN_READ,
+		          error );
+	}
+	if( result == 1 )
+	{
+		if( ( libfsapfs_container_get_identifier(
+		       container,
+		       identifier,
+		       16,
+		       error ) != 1 )
+		 || ( libfsapfs_container_get_number_of_volumes(
+		       container,
+		       number_of_volumes,
+		       error ) != 1 ) )
+		{
+			result = -1;
+		}
+	}
+	if( container != NULL )
+	{
+		libfsapfs_container_free(
+		 &container,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	return( result );
+}
+
+/* Tests opening containers with different superblock values and functions on a container
+ * that is not in the expected state
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_container_states(
+     void )
+{
+	/* Values that are not supported: missing object map block number, Fusion drive,
+	 * missing object map B-tree block number
+	 */
+	int damaged_offsets[ 3 ] = {
+		160, 65, 2 * 4096 + 48 };
+	uint8_t damaged_values[ 3 ] = {
+		0x00, 0x01, 0x00 };
+
+	libcerror_error_t *error                           = NULL;
+	libfsapfs_container_t *container                   = NULL;
+	libfsapfs_internal_container_t *internal_container = NULL;
+	libfsapfs_io_handle_t *io_handle                   = NULL;
+	libfsapfs_volume_t *volume                         = NULL;
+	intptr_t **members[ 6 ];
+	uint8_t identifier[ 16 ];
+
+	uint8_t *image        = NULL;
+	size64_t size         = 0;
+	int number_of_volumes = 0;
+	int result            = 0;
+	int test_number       = 0;
+
+	image = (uint8_t *) memory_allocate(
+	                     FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "image",
+	 image );
+
+	result = fsapfs_test_synthetic_image_build(
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* A newer container superblock in the checkpoint descriptor area (blocks 14 and 15)
+	 * replaces the one in block 0
+	 */
+	memory_copy(
+	 &( image[ 14 * 4096 ] ),
+	 &( image[ 1 * 4096 ] ),
+	 4096 );
+
+	memory_copy(
+	 &( image[ 15 * 4096 ] ),
+	 image,
+	 4096 );
+
+	byte_stream_copy_from_uint64_little_endian(
+	 &( image[ 15 * 4096 + 16 ] ),
+	 (uint64_t) 2 );
+	image[ 15 * 4096 + 72 ] = 0x5a;
+	fsapfs_test_synthetic_image_set_block_checksum(
+	 &( image[ 15 * 4096 ] ) );
+
+	byte_stream_copy_from_uint32_little_endian(
+	 &( image[ 104 ] ),
+	 (uint32_t) 2 );
+	byte_stream_copy_from_uint64_little_endian(
+	 &( image[ 112 ] ),
+	 (uint64_t) 14 );
+	fsapfs_test_synthetic_image_set_block_checksum(
+	 image );
+
+	result = fsapfs_test_container_open_image(
+	          image,
+	          identifier,
+	          &number_of_volumes,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_UINT8(
+	 "identifier[ 0 ]",
+	 identifier[ 0 ],
+	 0x5a );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "number_of_volumes",
+	 number_of_volumes,
+	 1 );
+
+	/* Test error cases with unsupported values
+	 */
+	for( test_number = 0;
+	     test_number < 3;
+	     test_number++ )
+	{
+		result = fsapfs_test_synthetic_image_build(
+		          image,
+		          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		image[ damaged_offsets[ test_number ] ] = damaged_values[ test_number ];
+
+		fsapfs_test_synthetic_image_set_block_checksum(
+		 &( image[ damaged_offsets[ test_number ] & ~( 4095 ) ] ) );
+
+		result = fsapfs_test_container_open_image(
+		          image,
+		          identifier,
+		          &number_of_volumes,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Test functions on a container that was not opened
+	 */
+	result = libfsapfs_container_initialize(
+	          &container,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	internal_container = (libfsapfs_internal_container_t *) container;
+
+	result = libfsapfs_container_get_size(
+	          container,
+	          &size,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_container_get_volume_by_index(
+	          container,
+	          0,
+	          &volume,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NULL(
+	 "volume",
+	 volume );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	io_handle                     = internal_container->io_handle;
+	internal_container->io_handle = NULL;
+
+	result = libfsapfs_container_get_size(
+	          container,
+	          &size,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_container_signal_abort(
+	          container,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_internal_container_open_read(
+	          internal_container,
+	          NULL,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	internal_container->io_handle = io_handle;
+
+	/* The read function requires that no values are set
+	 */
+	members[ 0 ] = (intptr_t **) &( internal_container->superblock );
+	members[ 1 ] = (intptr_t **) &( internal_container->fusion_middle_tree );
+	members[ 2 ] = (intptr_t **) &( internal_container->checkpoint_map );
+	members[ 3 ] = (intptr_t **) &( internal_container->data_block_vector );
+	members[ 4 ] = (intptr_t **) &( internal_container->object_map_btree );
+	members[ 5 ] = (intptr_t **) &( internal_container->key_bag );
+
+	for( test_number = 0;
+	     test_number < 6;
+	     test_number++ )
+	{
+		*( members[ test_number ] ) = (intptr_t *) 0x12345678UL;
+
+		result = libfsapfs_internal_container_open_read(
+		          internal_container,
+		          NULL,
+		          0,
+		          &error );
+
+		*( members[ test_number ] ) = NULL;
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Test open with unsupported arguments
+	 */
+	result = libfsapfs_container_open(
+	          container,
+	          "fsapfs_test_container.missing",
+	          LIBFSAPFS_OPEN_WRITE,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_container_open(
+	          container,
+	          "fsapfs_test_container.missing",
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_container_free(
+	          &container,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	memory_free(
+	 image );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( container != NULL )
+	{
+		libfsapfs_container_free(
+		 &container,
+		 NULL );
+	}
+	if( image != NULL )
+	{
+		memory_free(
+		 image );
+	}
+	return( 0 );
+}
+
+/* Tests the open functions with invalid arguments and damaged data
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_container_open_invalid_values(
+     void )
+{
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	libfsapfs_container_t *container = NULL;
+	libfsapfs_volume_t *volume       = NULL;
+	uint8_t *image                   = NULL;
+	int result                       = 0;
+
+	image = (uint8_t *) memory_allocate(
+	                     FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "image",
+	 image );
+
+	result = fsapfs_test_synthetic_image_build(
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = fsapfs_test_open_file_io_handle(
+	          &file_io_handle,
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_container_initialize(
+	          &container,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_container_open(
+	          NULL,
+	          "fsapfs_test_container.missing",
+	          LIBFSAPFS_OPEN_READ,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_container_open(
+	          container,
+	          NULL,
+	          LIBFSAPFS_OPEN_READ,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_container_open_file_io_handle(
+	          container,
+	          NULL,
+	          LIBFSAPFS_OPEN_READ,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_container_open_file_io_handle(
+	          container,
+	          file_io_handle,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_container_open_file_io_handle(
+	          container,
+	          file_io_handle,
+	          LIBFSAPFS_OPEN_WRITE,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* A newer container superblock in the checkpoint descriptor area (blocks 14 and 15) with
+	 * a checksum that does not match
+	 */
+	memory_copy(
+	 &( image[ 14 * 4096 ] ),
+	 &( image[ 1 * 4096 ] ),
+	 4096 );
+
+	memory_copy(
+	 &( image[ 15 * 4096 ] ),
+	 image,
+	 4096 );
+
+	image[ 15 * 4096 ] ^= 0xff;
+
+	byte_stream_copy_from_uint32_little_endian(
+	 &( image[ 104 ] ),
+	 (uint32_t) 2 );
+	byte_stream_copy_from_uint64_little_endian(
+	 &( image[ 112 ] ),
+	 (uint64_t) 14 );
+	fsapfs_test_synthetic_image_set_block_checksum(
+	 image );
+
+	result = libfsapfs_container_open_file_io_handle(
+	          container,
+	          file_io_handle,
+	          LIBFSAPFS_OPEN_READ,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* A container key bag that cannot be decrypted leaves the volumes locked
+	 */
+	result = fsapfs_test_encrypted_image_build(
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	image[ ( 11 * 4096 ) + 24 ] ^= 0xff;
+
+	result = libfsapfs_container_open_file_io_handle(
+	          container,
+	          file_io_handle,
+	          LIBFSAPFS_OPEN_READ,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_container_is_locked(
+	          container,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	volume = (libfsapfs_volume_t *) 0x12345678UL;
+
+	result = libfsapfs_container_get_volume_by_index(
+	          container,
+	          0,
+	          &volume,
+	          &error );
+
+	volume = NULL;
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_container_free(
+	          &container,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	memory_free(
+	 image );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( container != NULL )
+	{
+		libfsapfs_container_free(
+		 &container,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( image != NULL )
+	{
+		memory_free(
+		 image );
+	}
+	return( 0 );
+}
+
+#endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -4825,6 +5527,18 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_container_fault_injection",
 	 fsapfs_test_container_fault_injection );
+
+#if defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT )
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_container_states",
+	 fsapfs_test_container_states );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_container_open_invalid_values",
+	 fsapfs_test_container_open_invalid_values );
+
+#endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 #if !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 )
 	if( source == NULL )

@@ -22,6 +22,7 @@
 #include <common.h>
 #include <byte_stream.h>
 #include <file_stream.h>
+#include <memory.h>
 #include <types.h>
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
@@ -29,6 +30,7 @@
 #endif
 
 #include "fsapfs_test_functions.h"
+#include "fsapfs_test_libcdata.h"
 #include "fsapfs_test_libcerror.h"
 #include "fsapfs_test_libfsapfs.h"
 #include "fsapfs_test_macros.h"
@@ -36,6 +38,8 @@
 #include "fsapfs_test_unused.h"
 
 #include "../libfsapfs/libfsapfs_checkpoint_map.h"
+#include "../libfsapfs/libfsapfs_checkpoint_map_entry.h"
+#include "../libfsapfs/libfsapfs_checksum.h"
 
 uint8_t fsapfs_test_checkpoint_map_data1[ 4096 ] = {
 	0x96, 0xb2, 0x61, 0x3f, 0x2d, 0x25, 0x9e, 0x80, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -1130,6 +1134,349 @@ on_error:
 	return( 0 );
 }
 
+/* Tests reading a checkpoint map with unsupported values
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_checkpoint_map_read_data_unsupported_values(
+     void )
+{
+	/* The offsets and values of: object type, object subtype, flags (chained) and number of entries
+	 */
+	int offsets[ 4 ] = {
+		24, 28, 32, 36 };
+	uint8_t values[ 4 ] = {
+		0x02, 0x01, 0x00, 102 };
+
+	uint8_t data[ 4096 ];
+
+	libcerror_error_t *error                   = NULL;
+	libfsapfs_checkpoint_map_t *checkpoint_map = NULL;
+	uint64_t checksum                          = 0;
+	int result                                 = 0;
+	int test_number                            = 0;
+
+	for( test_number = 0;
+	     test_number < 4;
+	     test_number++ )
+	{
+		memory_copy(
+		 data,
+		 fsapfs_test_checkpoint_map_data1,
+		 4096 );
+
+		data[ offsets[ test_number ] ] = values[ test_number ];
+
+		result = libfsapfs_checksum_calculate_fletcher64(
+		          &checksum,
+		          &( data[ 8 ] ),
+		          4096 - 8,
+		          0,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		byte_stream_copy_from_uint64_little_endian(
+		 data,
+		 checksum );
+
+		result = libfsapfs_checkpoint_map_initialize(
+		          &checkpoint_map,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsapfs_checkpoint_map_read_data(
+		          checkpoint_map,
+		          data,
+		          4096,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libfsapfs_checkpoint_map_free(
+		          &checkpoint_map,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( checkpoint_map != NULL )
+	{
+		libfsapfs_checkpoint_map_free(
+		 &checkpoint_map,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests reading data with failing memory functions
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_checkpoint_map_memory_failures(
+     void )
+{
+	int *attempts_before_fail[ 4 ] = {
+		&fsapfs_test_malloc_attempts_before_fail,
+		&fsapfs_test_memset_attempts_before_fail,
+		&fsapfs_test_memcpy_attempts_before_fail,
+		&fsapfs_test_realloc_attempts_before_fail };
+
+	libcerror_error_t *error                   = NULL;
+	libfsapfs_checkpoint_map_t *checkpoint_map = NULL;
+	int function_index                         = 0;
+	int result                                 = 0;
+	int test_number                            = 0;
+
+	for( function_index = 0;
+	     function_index < 4;
+	     function_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 1000;
+		     test_number++ )
+		{
+			result = libfsapfs_checkpoint_map_initialize(
+			          &checkpoint_map,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			*( attempts_before_fail[ function_index ] ) = test_number;
+
+			result = libfsapfs_checkpoint_map_read_data(
+			          checkpoint_map,
+			          fsapfs_test_checkpoint_map_data1,
+			          4096,
+			          &error );
+
+			if( *( attempts_before_fail[ function_index ] ) != -1 )
+			{
+				*( attempts_before_fail[ function_index ] ) = -1;
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				result = libfsapfs_checkpoint_map_free(
+				          &checkpoint_map,
+				          &error );
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				break;
+			}
+			/* A function that does not use the result of the failing call succeeds
+			 */
+			if( result != 1 )
+			{
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+			}
+			result = libfsapfs_checkpoint_map_free(
+			          &checkpoint_map,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		FSAPFS_TEST_ASSERT_LESS_THAN_INT(
+		 "test_number",
+		 test_number,
+		 1000 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( checkpoint_map != NULL )
+	{
+		libfsapfs_checkpoint_map_free(
+		 &checkpoint_map,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+/* Tests retrieving a physical address with missing entries
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_checkpoint_map_missing_entries(
+     void )
+{
+	libcdata_array_t *entries_array            = NULL;
+	libcerror_error_t *error                   = NULL;
+	libfsapfs_checkpoint_map_t *checkpoint_map = NULL;
+	libfsapfs_checkpoint_map_entry_t *entry    = NULL;
+	uint64_t physical_address                  = 0;
+	int result                                 = 0;
+
+	result = libfsapfs_checkpoint_map_initialize(
+	          &checkpoint_map,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_checkpoint_map_read_data(
+	          checkpoint_map,
+	          fsapfs_test_checkpoint_map_data1,
+	          4096,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libcdata_array_get_entry_by_index(
+	          checkpoint_map->entries_array,
+	          0,
+	          (intptr_t **) &entry,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libcdata_array_set_entry_by_index(
+	          checkpoint_map->entries_array,
+	          0,
+	          NULL,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_checkpoint_map_get_physical_address_by_object_identifier(
+	          checkpoint_map,
+	          1,
+	          &physical_address,
+	          &error );
+
+	libcdata_array_set_entry_by_index(
+	 checkpoint_map->entries_array,
+	 0,
+	 (intptr_t *) entry,
+	 NULL );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	entries_array                 = checkpoint_map->entries_array;
+	checkpoint_map->entries_array = NULL;
+
+	result = libfsapfs_checkpoint_map_get_physical_address_by_object_identifier(
+	          checkpoint_map,
+	          1,
+	          &physical_address,
+	          &error );
+
+	checkpoint_map->entries_array = entries_array;
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_checkpoint_map_free(
+	          &checkpoint_map,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( checkpoint_map != NULL )
+	{
+		libfsapfs_checkpoint_map_free(
+		 &checkpoint_map,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -1149,6 +1496,14 @@ int main(
 	libcerror_error_t *error                   = NULL;
 	libfsapfs_checkpoint_map_t *checkpoint_map = NULL;
 	int result                                 = 0;
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_checkpoint_map_read_data_unsupported_values",
+	 fsapfs_test_checkpoint_map_read_data_unsupported_values );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_checkpoint_map_missing_entries",
+	 fsapfs_test_checkpoint_map_missing_entries );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
@@ -1234,6 +1589,14 @@ int main(
 	 error );
 
 #endif /* !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 ) */
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_checkpoint_map_memory_failures",
+	 fsapfs_test_checkpoint_map_memory_failures );
+
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 

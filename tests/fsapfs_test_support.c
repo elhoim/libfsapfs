@@ -57,6 +57,13 @@ int libfsapfs_check_volume_signature_file_io_handle(
      libbfio_handle_t *file_io_handle,
      libcerror_error_t **error );
 
+LIBFSAPFS_EXTERN \
+int libfsapfs_container_open_file_io_handle(
+     libfsapfs_container_t *container,
+     libbfio_handle_t *file_io_handle,
+     int access_flags,
+     libfsapfs_error_t **error );
+
 #endif /* !defined( LIBFSAPFS_HAVE_BFIO ) */
 
 /* Tests the libfsapfs_get_version function
@@ -1518,6 +1525,487 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the check signature functions with failing memory functions
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_check_signature_failures(
+     void )
+{
+#if defined( HAVE_FSAPFS_TEST_MEMORY )
+	int *attempts_before_fail[ 2 ];
+
+	int function_index      = 0;
+	int number_of_functions = 0;
+	int test_number         = 0;
+#endif
+	libcerror_error_t *error = NULL;
+	uint8_t *image           = NULL;
+	int operation            = 0;
+	int result               = 0;
+
+	image = (uint8_t *) memory_allocate(
+	                     FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "image",
+	 image );
+
+	result = fsapfs_test_synthetic_image_build(
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = fsapfs_test_synthetic_image_write_file(
+	          _SYSTEM_STRING( "fsapfs_test_support.tmp" ),
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY )
+	attempts_before_fail[ number_of_functions++ ] = &fsapfs_test_malloc_attempts_before_fail;
+#if defined( OPTIMIZATION_DISABLED )
+	attempts_before_fail[ number_of_functions++ ] = &fsapfs_test_memset_attempts_before_fail;
+#endif
+#endif
+	/* The volume superblock is not at the start of the image
+	 */
+	for( operation = 0;
+	     operation < 2;
+	     operation++ )
+	{
+		result = ( operation == 0 ) ?
+		          libfsapfs_check_container_signature( "fsapfs_test_support.tmp", &error ) :
+		          libfsapfs_check_volume_signature( "fsapfs_test_support.tmp", &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 ( ( operation == 0 ) ? 1 : 0 ) );
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY )
+		for( function_index = 0;
+		     function_index < number_of_functions;
+		     function_index++ )
+		{
+			for( test_number = 0;
+			     test_number < 1000;
+			     test_number++ )
+			{
+				*( attempts_before_fail[ function_index ] ) = test_number;
+
+				result = ( operation == 0 ) ?
+				          libfsapfs_check_container_signature( "fsapfs_test_support.tmp", &error ) :
+				          libfsapfs_check_volume_signature( "fsapfs_test_support.tmp", &error );
+
+				if( *( attempts_before_fail[ function_index ] ) != -1 )
+				{
+					*( attempts_before_fail[ function_index ] ) = -1;
+
+					FSAPFS_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 ( ( operation == 0 ) ? 1 : 0 ) );
+
+					break;
+				}
+				if( result == -1 )
+				{
+					FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+					 "error",
+					 error );
+				}
+				else
+				{
+					FSAPFS_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 ( ( operation == 0 ) ? 1 : 0 ) );
+				}
+				if( error != NULL )
+				{
+					libcerror_error_free(
+					 &error );
+				}
+			}
+			FSAPFS_TEST_ASSERT_LESS_THAN_INT(
+			 "test_number",
+			 test_number,
+			 1000 );
+		}
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) */
+	}
+	memory_free(
+	 image );
+
+	remove(
+	 "fsapfs_test_support.tmp" );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( image != NULL )
+	{
+		memory_free(
+		 image );
+	}
+	remove(
+	 "fsapfs_test_support.tmp" );
+
+	return( 0 );
+}
+
+/* A file IO handle of which the functions can be made to fail
+ */
+typedef struct fsapfs_test_support_io_handle fsapfs_test_support_io_handle_t;
+
+struct fsapfs_test_support_io_handle
+{
+	/* The data and its size
+	 */
+	const uint8_t *data;
+	size_t data_size;
+
+	/* The current offset
+	 */
+	off64_t offset;
+
+	/* The result of the is open and close functions
+	 */
+	int is_open_result;
+	int close_result;
+};
+
+static int fsapfs_test_support_io_handle_open(
+            intptr_t *io_handle FSAPFS_TEST_ATTRIBUTE_UNUSED,
+            int access_flags FSAPFS_TEST_ATTRIBUTE_UNUSED,
+            libcerror_error_t **error FSAPFS_TEST_ATTRIBUTE_UNUSED )
+{
+	FSAPFS_TEST_UNREFERENCED_PARAMETER( io_handle )
+	FSAPFS_TEST_UNREFERENCED_PARAMETER( access_flags )
+	FSAPFS_TEST_UNREFERENCED_PARAMETER( error )
+
+	return( 1 );
+}
+
+static int fsapfs_test_support_io_handle_close(
+            intptr_t *io_handle,
+            libcerror_error_t **error FSAPFS_TEST_ATTRIBUTE_UNUSED )
+{
+	FSAPFS_TEST_UNREFERENCED_PARAMETER( error )
+
+	return( ( (fsapfs_test_support_io_handle_t *) io_handle )->close_result );
+}
+
+static ssize_t fsapfs_test_support_io_handle_read(
+                intptr_t *io_handle,
+                uint8_t *buffer,
+                size_t size,
+                libcerror_error_t **error FSAPFS_TEST_ATTRIBUTE_UNUSED )
+{
+	fsapfs_test_support_io_handle_t *test_io_handle = NULL;
+
+	FSAPFS_TEST_UNREFERENCED_PARAMETER( error )
+
+	test_io_handle = (fsapfs_test_support_io_handle_t *) io_handle;
+
+	if( (size_t) test_io_handle->offset >= test_io_handle->data_size )
+	{
+		return( 0 );
+	}
+	if( size > ( test_io_handle->data_size - (size_t) test_io_handle->offset ) )
+	{
+		size = test_io_handle->data_size - (size_t) test_io_handle->offset;
+	}
+	memory_copy(
+	 buffer,
+	 &( test_io_handle->data[ test_io_handle->offset ] ),
+	 size );
+
+	test_io_handle->offset += size;
+
+	return( (ssize_t) size );
+}
+
+static off64_t fsapfs_test_support_io_handle_seek_offset(
+                intptr_t *io_handle,
+                off64_t offset,
+                int whence FSAPFS_TEST_ATTRIBUTE_UNUSED,
+                libcerror_error_t **error FSAPFS_TEST_ATTRIBUTE_UNUSED )
+{
+	FSAPFS_TEST_UNREFERENCED_PARAMETER( whence )
+	FSAPFS_TEST_UNREFERENCED_PARAMETER( error )
+
+	( (fsapfs_test_support_io_handle_t *) io_handle )->offset = offset;
+
+	return( offset );
+}
+
+static int fsapfs_test_support_io_handle_is_open(
+            intptr_t *io_handle,
+            libcerror_error_t **error FSAPFS_TEST_ATTRIBUTE_UNUSED )
+{
+	FSAPFS_TEST_UNREFERENCED_PARAMETER( error )
+
+	return( ( (fsapfs_test_support_io_handle_t *) io_handle )->is_open_result );
+}
+
+static int fsapfs_test_support_io_handle_get_size(
+            intptr_t *io_handle,
+            size64_t *size,
+            libcerror_error_t **error FSAPFS_TEST_ATTRIBUTE_UNUSED )
+{
+	FSAPFS_TEST_UNREFERENCED_PARAMETER( error )
+
+	*size = ( (fsapfs_test_support_io_handle_t *) io_handle )->data_size;
+
+	return( 1 );
+}
+
+/* Tests the functions that use a file IO handle of which the is open or close function fails
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_failing_file_io_handle(
+     void )
+{
+	fsapfs_test_support_io_handle_t test_io_handle;
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	libfsapfs_container_t *container = NULL;
+	uint8_t *image                   = NULL;
+	int result                       = 0;
+
+	image = (uint8_t *) memory_allocate(
+	                     FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "image",
+	 image );
+
+	result = fsapfs_test_synthetic_image_build(
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	test_io_handle.data           = image;
+	test_io_handle.data_size      = FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE;
+	test_io_handle.offset         = 0;
+	test_io_handle.is_open_result = -1;
+	test_io_handle.close_result   = 0;
+
+	result = libbfio_handle_initialize(
+	          &file_io_handle,
+	          (intptr_t *) &test_io_handle,
+	          NULL,
+	          NULL,
+	          &fsapfs_test_support_io_handle_open,
+	          &fsapfs_test_support_io_handle_close,
+	          &fsapfs_test_support_io_handle_read,
+	          NULL,
+	          &fsapfs_test_support_io_handle_seek_offset,
+	          NULL,
+	          &fsapfs_test_support_io_handle_is_open,
+	          &fsapfs_test_support_io_handle_get_size,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_container_initialize(
+	          &container,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_check_container_signature_file_io_handle(
+	          file_io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_check_volume_signature_file_io_handle(
+	          file_io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_container_open_file_io_handle(
+	          container,
+	          file_io_handle,
+	          LIBFSAPFS_OPEN_READ,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* A file IO handle that is closed and cannot be closed again
+	 */
+	test_io_handle.is_open_result = 0;
+	test_io_handle.close_result   = -1;
+
+	result = libfsapfs_check_container_signature_file_io_handle(
+	          file_io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_check_volume_signature_file_io_handle(
+	          file_io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_container_open_file_io_handle(
+	          container,
+	          file_io_handle,
+	          LIBFSAPFS_OPEN_READ,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_container_close(
+	          container,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	test_io_handle.close_result = 0;
+
+	result = libfsapfs_container_free(
+	          &container,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	memory_free(
+	 image );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( container != NULL )
+	{
+		libfsapfs_container_free(
+		 &container,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( image != NULL )
+	{
+		memory_free(
+		 image );
+	}
+	return( 0 );
+}
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -1726,6 +2214,14 @@ int main(
 		 source );
 	}
 #endif /* !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 ) */
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_check_signature_failures",
+	 fsapfs_test_check_signature_failures );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_failing_file_io_handle",
+	 fsapfs_test_failing_file_io_handle );
 
 	return( EXIT_SUCCESS );
 

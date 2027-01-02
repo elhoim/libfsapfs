@@ -904,6 +904,216 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the functions with invalid arguments and values
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_snapshot_metadata_invalid_arguments(
+     void )
+{
+	uint8_t data[ 64 ]                               = { 0 };
+	libcerror_error_t *error                         = NULL;
+	libfsapfs_snapshot_metadata_t *snapshot_metadata = NULL;
+	int result                                       = 0;
+	int test_number                                  = 0;
+
+	result = libfsapfs_snapshot_metadata_initialize(
+	          &snapshot_metadata,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* A name size of 16 that exceeds the data
+	 */
+	data[ 48 ] = 16;
+
+	for( test_number = 0;
+	     test_number < 7;
+	     test_number++ )
+	{
+		switch( test_number )
+		{
+			case 0:
+				result = libfsapfs_snapshot_metadata_read_key_data( NULL, data, 64, &error );
+				break;
+
+			case 1:
+				result = libfsapfs_snapshot_metadata_read_key_data( snapshot_metadata, NULL, 64, &error );
+				break;
+
+			case 2:
+				result = libfsapfs_snapshot_metadata_read_key_data( snapshot_metadata, data, 4, &error );
+				break;
+
+			case 3:
+				result = libfsapfs_snapshot_metadata_read_value_data( NULL, data, 64, &error );
+				break;
+
+			case 4:
+				result = libfsapfs_snapshot_metadata_read_value_data( snapshot_metadata, NULL, 64, &error );
+				break;
+
+			case 5:
+				result = libfsapfs_snapshot_metadata_read_value_data( snapshot_metadata, data, 50, &error );
+				break;
+
+			case 6:
+				result = libfsapfs_snapshot_metadata_read_value_data( snapshot_metadata, data, 52, &error );
+				break;
+		}
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	result = libfsapfs_snapshot_metadata_free(
+	          &snapshot_metadata,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( snapshot_metadata != NULL )
+	{
+		libfsapfs_snapshot_metadata_free(
+		 &snapshot_metadata,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests reading data with failing memory functions
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_snapshot_metadata_memory_failures(
+     void )
+{
+	int *attempts_before_fail[ 3 ] = {
+		&fsapfs_test_malloc_attempts_before_fail,
+		&fsapfs_test_memset_attempts_before_fail,
+		&fsapfs_test_memcpy_attempts_before_fail };
+
+	libcerror_error_t *error                         = NULL;
+	libfsapfs_snapshot_metadata_t *snapshot_metadata = NULL;
+	int function_index                               = 0;
+	int result                                       = 0;
+	int test_number                                  = 0;
+
+	for( function_index = 0;
+	     function_index < 3;
+	     function_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 1000;
+		     test_number++ )
+		{
+			result = libfsapfs_snapshot_metadata_initialize(
+			          &snapshot_metadata,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			*( attempts_before_fail[ function_index ] ) = test_number;
+
+			result = libfsapfs_snapshot_metadata_read_value_data(
+			          snapshot_metadata,
+			          fsapfs_test_snapshot_metadata_value_data1,
+			          58,
+			          &error );
+
+			if( *( attempts_before_fail[ function_index ] ) != -1 )
+			{
+				*( attempts_before_fail[ function_index ] ) = -1;
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				result = libfsapfs_snapshot_metadata_free(
+				          &snapshot_metadata,
+				          &error );
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				break;
+			}
+			/* A function that does not use the result of the failing call succeeds
+			 */
+			if( result != 1 )
+			{
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+			}
+			result = libfsapfs_snapshot_metadata_free(
+			          &snapshot_metadata,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		FSAPFS_TEST_ASSERT_LESS_THAN_INT(
+		 "test_number",
+		 test_number,
+		 1000 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( snapshot_metadata != NULL )
+	{
+		libfsapfs_snapshot_metadata_free(
+		 &snapshot_metadata,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -952,6 +1162,18 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_snapshot_metadata_get_utf16_name",
 	 fsapfs_test_snapshot_metadata_get_utf16_name );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_snapshot_metadata_invalid_arguments",
+	 fsapfs_test_snapshot_metadata_invalid_arguments );
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_snapshot_metadata_memory_failures",
+	 fsapfs_test_snapshot_metadata_memory_failures );
+
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 

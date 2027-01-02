@@ -3182,6 +3182,424 @@ on_error:
 	return( 0 );
 }
 
+/* Tests decompression of truncated and damaged compressed data
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_deflate_decompress_damaged_data(
+     void )
+{
+	uint8_t compressed_data[ 2627 ];
+	uint8_t uncompressed_data[ 8192 ];
+
+	libcerror_error_t *error      = NULL;
+	size_t compressed_data_size   = 0;
+	size_t data_offset            = 0;
+	size_t uncompressed_data_size = 0;
+	int number_of_failures        = 0;
+	int result                    = 0;
+
+	memory_copy(
+	 compressed_data,
+	 fsapfs_test_deflate_compressed_data,
+	 2627 );
+
+	/* The last 4 bytes of the zlib data are the checksum
+	 */
+	for( compressed_data_size = 0;
+	     compressed_data_size < 2627 - 4;
+	     compressed_data_size++ )
+	{
+		uncompressed_data_size = 8192;
+
+		result = libfsapfs_deflate_decompress_zlib(
+		          compressed_data,
+		          compressed_data_size,
+		          uncompressed_data,
+		          &uncompressed_data_size,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Damaged data either fails or does not exceed the uncompressed data size
+	 */
+	for( data_offset = 0;
+	     data_offset < 2627 - 4;
+	     data_offset++ )
+	{
+		compressed_data[ data_offset ] ^= 0xff;
+
+		uncompressed_data_size = 8192;
+
+		result = libfsapfs_deflate_decompress_zlib(
+		          compressed_data,
+		          2627,
+		          uncompressed_data,
+		          &uncompressed_data_size,
+		          &error );
+
+		compressed_data[ data_offset ] ^= 0xff;
+
+		if( result == -1 )
+		{
+			number_of_failures++;
+
+			FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		else
+		{
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			FSAPFS_TEST_ASSERT_LESS_THAN_INT(
+			 "uncompressed_data_size",
+			 (int) uncompressed_data_size,
+			 8193 );
+		}
+	}
+	FSAPFS_TEST_ASSERT_GREATER_THAN_INT(
+	 "number_of_failures",
+	 number_of_failures,
+	 0 );
+
+	/* A compression offset before the start of the uncompressed data: a block with fixed
+	 * Huffman codes that starts with a match of length 3 at distance 1
+	 */
+	compressed_data[ 0 ] = 0x03;
+	compressed_data[ 1 ] = 0x02;
+	compressed_data[ 2 ] = 0x00;
+
+	uncompressed_data_size = 8192;
+
+	result = libfsapfs_deflate_decompress(
+	          compressed_data,
+	          3,
+	          uncompressed_data,
+	          &uncompressed_data_size,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Uncompressed data that is too small: a literal 'a' in a block with fixed Huffman codes
+	 */
+	compressed_data[ 0 ] = 0x4b;
+	compressed_data[ 1 ] = 0x04;
+	compressed_data[ 2 ] = 0x00;
+
+	uncompressed_data_size = 0;
+
+	result = libfsapfs_deflate_decompress(
+	          compressed_data,
+	          3,
+	          uncompressed_data,
+	          &uncompressed_data_size,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
+/* Tests the Adler-32 checksum with data for which the optimized modulo needs a second step
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_deflate_calculate_adler32_modulo(
+     void )
+{
+	/* The initial value, byte value and data size, the last data is changed below
+	 */
+	uint32_t initial_values[ 10 ] = {
+		1, 1, 1, 1, 1, 1, 1, 0xfff0fff0UL, 1, 1 };
+	uint8_t byte_values[ 10 ] = {
+		0xff, 0xfe, 0xff, 0xfe, 0xff, 0x80, 0xff, 0xff, 0xff, 0xff };
+	size_t data_sizes[ 10 ] = {
+		5552, 11104, 514, 258, 178, 444, 20000, 20000, 257, 5552 };
+
+	libcerror_error_t *error = NULL;
+	uint8_t *data            = NULL;
+	size_t data_offset       = 0;
+	uint32_t checksum_value  = 0;
+	uint32_t lower_word      = 0;
+	uint32_t upper_word      = 0;
+	int result               = 0;
+	int test_number          = 0;
+
+	data = (uint8_t *) memory_allocate(
+	                    20000 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "data",
+	 data );
+
+	for( test_number = 0;
+	     test_number < 10;
+	     test_number++ )
+	{
+		memory_set(
+		 data,
+		 byte_values[ test_number ],
+		 data_sizes[ test_number ] );
+
+		/* The initial value and sum of the bytes is exactly the modulus 65521
+		 */
+		if( test_number >= 8 )
+		{
+			data[ 256 ] = 240;
+
+			memory_set(
+			 &( data[ 257 ] ),
+			 0,
+			 data_sizes[ test_number ] - 257 );
+		}
+		/* Calculate the expected value without optimizations
+		 */
+		lower_word = initial_values[ test_number ] & 0x0000ffffUL;
+		upper_word = initial_values[ test_number ] >> 16;
+
+		for( data_offset = 0;
+		     data_offset < data_sizes[ test_number ];
+		     data_offset++ )
+		{
+			lower_word = ( lower_word + data[ data_offset ] ) % 65521;
+			upper_word = ( upper_word + lower_word ) % 65521;
+		}
+		result = libfsapfs_deflate_calculate_adler32(
+		          &checksum_value,
+		          data,
+		          data_sizes[ test_number ],
+		          initial_values[ test_number ],
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		FSAPFS_TEST_ASSERT_EQUAL_UINT32(
+		 "checksum_value",
+		 checksum_value,
+		 (uint32_t) ( ( upper_word << 16 ) | lower_word ) );
+	}
+	memory_free(
+	 data );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( data != NULL )
+	{
+		memory_free(
+		 data );
+	}
+	return( 0 );
+}
+
+/* Tests decompression of invalid DEFLATE blocks
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_deflate_decompress_invalid_blocks(
+     void )
+{
+	/* Blocks with dynamic Huffman codes where the first code size is a repetition of the
+	 * previous one and where the extra bits of the repeat codes 16, 17 and 18 are missing,
+	 * a block with fixed Huffman codes with literal 286 and stored blocks that are cut off
+	 */
+	uint8_t compressed_data[ 9 ][ 8 ] = {
+		{ 0x05, 0x00, 0x24, 0x49, 0x00, 0x00, 0x00 },
+		{ 0x05, 0x00, 0x24, 0x09, 0x40 },
+		{ 0x05, 0x00, 0x24, 0x29 },
+		{ 0x05, 0x00, 0x24, 0x69 },
+		{ 0x1b, 0x03, 0x00, 0x00 },
+		{ 0x01 },
+		{ 0x01, 0x05, 0x00 },
+		{ 0x01, 0x05, 0x00, 0xfa },
+		{ 0x01, 0x05, 0x00, 0xfa, 0xff, 'a' } };
+	size_t compressed_data_sizes[ 9 ] = {
+		7, 5, 4, 4, 4, 1, 3, 4, 6 };
+
+	/* A literal 'a' followed by a match of 3 bytes at distance 1
+	 */
+	uint8_t match_data[ 4 ] = {
+		0x4b, 0x04, 0x02, 0x00 };
+
+	/* "abcabcabc" as zlib data with fixed Huffman codes
+	 */
+	uint8_t zlib_data[ 13 ] = {
+		0x78, 0x01, 0x4b, 0x4c, 0x4a, 0x4e, 0x04, 0x23, 0x00, 0x11, 0x3d, 0x03, 0x73 };
+
+	uint8_t uncompressed_data[ 64 ];
+
+	libcerror_error_t *error      = NULL;
+	size_t uncompressed_data_size = 0;
+	int result                    = 0;
+	int test_number               = 0;
+
+	for( test_number = 0;
+	     test_number < 9;
+	     test_number++ )
+	{
+		uncompressed_data_size = 64;
+
+		result = libfsapfs_deflate_decompress(
+		          compressed_data[ test_number ],
+		          compressed_data_sizes[ test_number ],
+		          uncompressed_data,
+		          &uncompressed_data_size,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	uncompressed_data_size = 64;
+
+	result = libfsapfs_deflate_decompress(
+	          match_data,
+	          4,
+	          uncompressed_data,
+	          &uncompressed_data_size,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_EQUAL_SIZE(
+	 "uncompressed_data_size",
+	 uncompressed_data_size,
+	 (size_t) 4 );
+
+	result = memory_compare(
+	          uncompressed_data,
+	          "aaaa",
+	          4 );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	/* The match does not fit in the uncompressed data
+	 */
+	uncompressed_data_size = 2;
+
+	result = libfsapfs_deflate_decompress(
+	          match_data,
+	          4,
+	          uncompressed_data,
+	          &uncompressed_data_size,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	uncompressed_data_size = 64;
+
+	result = libfsapfs_deflate_decompress_zlib(
+	          zlib_data,
+	          13,
+	          uncompressed_data,
+	          &uncompressed_data_size,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSAPFS_TEST_ASSERT_EQUAL_SIZE(
+	 "uncompressed_data_size",
+	 uncompressed_data_size,
+	 (size_t) 9 );
+
+	result = memory_compare(
+	          uncompressed_data,
+	          "abcabcabc",
+	          9 );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -3248,6 +3666,18 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_deflate_extended_cases",
 	 fsapfs_test_deflate_extended_cases );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_deflate_decompress_damaged_data",
+	 fsapfs_test_deflate_decompress_damaged_data );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_deflate_decompress_invalid_blocks",
+	 fsapfs_test_deflate_decompress_invalid_blocks );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_deflate_calculate_adler32_modulo",
+	 fsapfs_test_deflate_calculate_adler32_modulo );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 

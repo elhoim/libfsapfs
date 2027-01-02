@@ -202,6 +202,7 @@ stamp-h[1-9]
 /tests/fsapfs_test_tools_info_handle
 /tests/fsapfs_test_tools_mount_file_entry
 /tests/fsapfs_test_tools_mount_file_system
+/tests/fsapfs_test_tools_mount_fuse
 /tests/fsapfs_test_tools_mount_handle
 /tests/fsapfs_test_tools_mount_path_string
 /tests/fsapfs_test_tools_output

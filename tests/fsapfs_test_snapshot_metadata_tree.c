@@ -1852,6 +1852,1209 @@ on_error:
 	return( 0 );
 }
 
+/* Creates a data block vector of an image of which the size is a multiple of 4096
+ * Returns 1 if successful or -1 on error
+ */
+static int fsapfs_test_snapshot_metadata_tree_initialize_data_block_vector(
+            libfdata_vector_t **data_block_vector,
+            libfsapfs_io_handle_t *io_handle,
+            size64_t image_size,
+            libcerror_error_t **error )
+{
+	libfsapfs_container_data_handle_t *container_data_handle = NULL;
+	int element_index                                        = 0;
+
+	if( libfsapfs_container_data_handle_initialize(
+	     &container_data_handle,
+	     io_handle,
+	     error ) != 1 )
+	{
+		return( -1 );
+	}
+	if( libfdata_vector_initialize(
+	     data_block_vector,
+	     4096,
+	     (intptr_t *) container_data_handle,
+	     (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_container_data_handle_free,
+	     NULL,
+	     (int (*)(intptr_t *, intptr_t *, libfdata_vector_t *, libfdata_cache_t *, int, int, off64_t, size64_t, uint32_t, uint8_t, libcerror_error_t **)) &libfsapfs_container_data_handle_read_data_block,
+	     NULL,
+	     LIBFDATA_DATA_HANDLE_FLAG_MANAGED,
+	     error ) != 1 )
+	{
+		libfsapfs_container_data_handle_free(
+		 &container_data_handle,
+		 NULL );
+
+		return( -1 );
+	}
+	/* The data block vector manages the container data handle
+	 */
+	return( libfdata_vector_append_segment(
+	         *data_block_vector,
+	         &element_index,
+	         0,
+	         0,
+	         image_size,
+	         0,
+	         error ) );
+}
+
+/* Runs a function that reads a snapshot metadata tree node
+ * Returns the result of the function
+ */
+static int fsapfs_test_snapshot_metadata_tree_run_node_function(
+            int function_index,
+            libfsapfs_snapshot_metadata_tree_t *snapshot_metadata_tree,
+            libbfio_handle_t *file_io_handle,
+            libfsapfs_btree_node_t *node,
+            libcerror_error_t **error )
+{
+	libcdata_array_t *snapshots          = NULL;
+	libfsapfs_btree_entry_t *btree_entry = NULL;
+	int result                           = 0;
+
+	if( libcdata_array_initialize(
+	     &snapshots,
+	     0,
+	     error ) != 1 )
+	{
+		return( -1 );
+	}
+	switch( function_index )
+	{
+		case 0:
+			result = libfsapfs_snapshot_metadata_tree_get_snapshots_from_leaf_node(
+			          snapshot_metadata_tree, node, snapshots, error );
+			break;
+
+		case 1:
+			result = libfsapfs_snapshot_metadata_tree_get_snapshots_from_branch_node(
+			          snapshot_metadata_tree, file_io_handle, node, 2, snapshots, 0, error );
+			break;
+
+		case 2:
+			result = libfsapfs_snapshot_metadata_tree_get_entry_from_node_by_identifier(
+			          snapshot_metadata_tree, node, 1, &btree_entry, error );
+			break;
+	}
+	libcdata_array_free(
+	 &snapshots,
+	 (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_snapshot_metadata_free,
+	 NULL );
+
+	return( result );
+}
+
+/* Tests the functions that read snapshot metadata tree nodes with damaged nodes
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_snapshot_metadata_tree_damaged_nodes(
+     void )
+{
+	libfsapfs_btree_entry_t *entries[ 8 ];
+	libfsapfs_btree_entry_t saved_entries[ 8 ];
+
+	/* The block of the node passed to each function
+	 */
+	int node_block_numbers[ 3 ] = {
+		2, 1, 2 };
+
+	/* Values in the root node (block 1) and a sub node (block 2) that are not supported:
+	 * object type, object subtype, flags, footer node size, key size and value size
+	 */
+	int damaged_offsets[ 9 ] = {
+		1 * 4096 + 24, 1 * 4096 + 28, 1 * 4096 + 32, 1 * 4096 + 4060, 1 * 4096 + 4064, 1 * 4096 + 4068,
+		2 * 4096 + 24, 2 * 4096 + 28, 2 * 4096 + 32 };
+	uint8_t damaged_values[ 9 ] = {
+		0x09, 0x09, 0x0a, 0x01, 0x01, 0x01,
+		0x09, 0x09, 0x0b };
+
+	libbfio_handle_t *file_io_handle                           = NULL;
+	libcdata_array_t *entries_array                            = NULL;
+	libcerror_error_t *error                                   = NULL;
+	libfdata_vector_t *data_block_vector                       = NULL;
+	libfsapfs_btree_node_header_t *node_header                 = NULL;
+	libfsapfs_btree_node_t *node                               = NULL;
+	libfsapfs_btree_node_t *root_node                          = NULL;
+	libfsapfs_io_handle_t *io_handle                           = NULL;
+	libfsapfs_object_map_btree_t *object_map_btree             = NULL;
+	libfsapfs_snapshot_metadata_tree_t *snapshot_metadata_tree = NULL;
+	uint8_t *image                                             = NULL;
+	uint8_t saved_value                                        = 0;
+	int entry_index                                            = 0;
+	int function_index                                         = 0;
+	int mutation                                               = 0;
+	int number_of_entries                                      = 0;
+	int result                                                 = 0;
+	int test_number                                            = 0;
+
+	image = (uint8_t *) memory_allocate(
+	                     ( 5 * 4096 ) );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "image",
+	 image );
+
+	result = fsapfs_test_snapshot_metadata_tree_build_image(
+	          image,
+	          ( 5 * 4096 ) );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = fsapfs_test_open_file_io_handle(
+	          &file_io_handle,
+	          image,
+	          ( 5 * 4096 ),
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->block_size     = 4096;
+	io_handle->container_size = ( 5 * 4096 );
+
+	result = fsapfs_test_snapshot_metadata_tree_initialize_data_block_vector(
+	          &data_block_vector,
+	          io_handle,
+	          5 * 4096,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_object_map_btree_initialize(
+	          &object_map_btree,
+	          io_handle,
+	          data_block_vector,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_snapshot_metadata_tree_initialize(
+	          &snapshot_metadata_tree,
+	          io_handle,
+	          data_block_vector,
+	          object_map_btree,
+	          1,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( function_index = 0;
+	     function_index < 3;
+	     function_index++ )
+	{
+		result = libfsapfs_btree_node_initialize(
+		          &node,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsapfs_btree_node_read_data(
+		          node,
+		          &( image[ node_block_numbers[ function_index ] * 4096 ] ),
+		          4096,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsapfs_btree_node_get_number_of_entries(
+		          node,
+		          &number_of_entries,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		FSAPFS_TEST_ASSERT_LESS_THAN_INT(
+		 "number_of_entries",
+		 number_of_entries,
+		 9 );
+
+		for( entry_index = 0;
+		     entry_index < number_of_entries;
+		     entry_index++ )
+		{
+			result = libfsapfs_btree_node_get_entry_by_index(
+			          node,
+			          entry_index,
+			          &( entries[ entry_index ] ),
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			saved_entries[ entry_index ] = *( entries[ entry_index ] );
+		}
+		node_header   = node->node_header;
+		entries_array = node->entries_array;
+
+		/* Mutations: 0: missing node header, 1: other node type, 2: missing entries array,
+		 * 3: missing entry, 4: missing key data, 5: key data too small, 6: key data of the common
+		 * header only, 7: value data of the wrong size
+		 */
+		for( mutation = 0;
+		     mutation < 8;
+		     mutation++ )
+		{
+			if( mutation == 0 )
+			{
+				node->node_header = NULL;
+			}
+			else if( mutation == 1 )
+			{
+				node_header->flags ^= 0x0002;
+			}
+			else if( mutation == 2 )
+			{
+				node->entries_array = NULL;
+			}
+			for( entry_index = 0;
+			     entry_index < number_of_entries;
+			     entry_index++ )
+			{
+				if( mutation == 3 )
+				{
+					result = libcdata_array_set_entry_by_index(
+					          entries_array,
+					          entry_index,
+					          NULL,
+					          &error );
+
+					FSAPFS_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 1 );
+				}
+				else if( mutation == 4 )
+				{
+					entries[ entry_index ]->key_data = NULL;
+				}
+				else if( mutation == 5 )
+				{
+					entries[ entry_index ]->key_data_size = 4;
+				}
+				else if( mutation == 6 )
+				{
+					entries[ entry_index ]->key_data_size = 8;
+				}
+				else if( mutation == 7 )
+				{
+					entries[ entry_index ]->value_data_size = 1;
+				}
+			}
+			result = fsapfs_test_snapshot_metadata_tree_run_node_function(
+			          function_index,
+			          snapshot_metadata_tree,
+			          file_io_handle,
+			          node,
+			          &error );
+
+			/* Restore the node
+			 */
+			node->node_header   = node_header;
+			node->entries_array = entries_array;
+
+			if( mutation == 1 )
+			{
+				node_header->flags ^= 0x0002;
+			}
+			for( entry_index = 0;
+			     entry_index < number_of_entries;
+			     entry_index++ )
+			{
+				*( entries[ entry_index ] ) = saved_entries[ entry_index ];
+
+				if( mutation == 3 )
+				{
+					libcdata_array_set_entry_by_index(
+					 entries_array,
+					 entry_index,
+					 (intptr_t *) entries[ entry_index ],
+					 NULL );
+				}
+			}
+			/* A mutation that does not change what the function reads has no effect
+			 */
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 ( ( ( mutation == 6 ) || ( ( function_index == 2 ) && ( ( mutation == 1 ) || ( mutation == 7 ) ) ) ) ? 1 : -1 ) );
+
+			if( error != NULL )
+			{
+				libcerror_error_free(
+				 &error );
+			}
+		}
+		result = libfsapfs_btree_node_free(
+		          &node,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	/* Test get_root_node and get_sub_node with unsupported values
+	 */
+	for( test_number = 0;
+	     test_number < 9;
+	     test_number++ )
+	{
+		saved_value = image[ damaged_offsets[ test_number ] ];
+
+		image[ damaged_offsets[ test_number ] ] = damaged_values[ test_number ];
+
+		/* A new B-tree has no cached nodes
+		 */
+		result = libfsapfs_snapshot_metadata_tree_free(
+		          &snapshot_metadata_tree,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsapfs_snapshot_metadata_tree_initialize(
+		          &snapshot_metadata_tree,
+		          io_handle,
+		          data_block_vector,
+		          object_map_btree,
+		          1,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		if( test_number < 6 )
+		{
+			result = libfsapfs_snapshot_metadata_tree_get_root_node(
+			          snapshot_metadata_tree,
+			          file_io_handle,
+			          1,
+			          &root_node,
+			          &error );
+		}
+		else
+		{
+			result = libfsapfs_snapshot_metadata_tree_get_sub_node(
+			          snapshot_metadata_tree,
+			          file_io_handle,
+			          2,
+			          &root_node,
+			          &error );
+		}
+		image[ damaged_offsets[ test_number ] ] = saved_value;
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NULL(
+		 "root_node",
+		 root_node );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Test block numbers out of bounds
+	 */
+	result = libfsapfs_snapshot_metadata_tree_get_root_node(
+	          snapshot_metadata_tree,
+	          file_io_handle,
+	          (uint64_t) INT_MAX + 1,
+	          &root_node,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_snapshot_metadata_tree_get_sub_node(
+	          snapshot_metadata_tree,
+	          file_io_handle,
+	          (uint64_t) INT_MAX + 1,
+	          &root_node,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Clean up
+	 */
+	result = libfsapfs_snapshot_metadata_tree_free(
+	          &snapshot_metadata_tree,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_object_map_btree_free(
+	          &object_map_btree,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfdata_vector_free(
+	          &data_block_vector,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = fsapfs_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	memory_free(
+	 image );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( node != NULL )
+	{
+		libfsapfs_btree_node_free(
+		 &node,
+		 NULL );
+	}
+	if( snapshot_metadata_tree != NULL )
+	{
+		libfsapfs_snapshot_metadata_tree_free(
+		 &snapshot_metadata_tree,
+		 NULL );
+	}
+	if( object_map_btree != NULL )
+	{
+		libfsapfs_object_map_btree_free(
+		 &object_map_btree,
+		 NULL );
+	}
+	if( data_block_vector != NULL )
+	{
+		libfdata_vector_free(
+		 &data_block_vector,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libfsapfs_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( image != NULL )
+	{
+		memory_free(
+		 image );
+	}
+	return( 0 );
+}
+
+/* Tests reading snapshots with missing caches and damaged cached nodes
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_snapshot_metadata_tree_cached_nodes(
+     void )
+{
+	libbfio_handle_t *file_io_handle               = NULL;
+	libcerror_error_t *error                       = NULL;
+	libfcache_cache_t *saved_cache                 = NULL;
+	libfdata_vector_t *data_block_vector           = NULL;
+	libfsapfs_btree_entry_t *entry                 = NULL;
+	libfsapfs_btree_node_header_t *node_header     = NULL;
+	libfsapfs_btree_node_t *node                   = NULL;
+	libfsapfs_io_handle_t *io_handle               = NULL;
+	libfsapfs_object_map_btree_t *object_map_btree = NULL;
+	uint8_t *image                                 = NULL;
+	int result                                     = 0;
+	int test_number                                = 0;
+	libfsapfs_btree_entry_t saved_entry;
+
+	libcdata_array_t *snapshots                                = NULL;
+	libfsapfs_snapshot_metadata_t *metadata                    = NULL;
+	libfsapfs_snapshot_metadata_tree_t *snapshot_metadata_tree = NULL;
+
+	image = (uint8_t *) memory_allocate(
+	                     FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "image",
+	 image );
+
+	/* The first 5 blocks contain a tree with a branch node and 2 leaf nodes, block 8 of the
+	 * synthetic image a tree that consists of a leaf node
+	 */
+	result = fsapfs_test_synthetic_image_build(
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = fsapfs_test_snapshot_metadata_tree_build_image(
+	          image,
+	          5 * 4096 );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = fsapfs_test_open_file_io_handle(
+	          &file_io_handle,
+	          image,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->block_size     = 4096;
+	io_handle->container_size = FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE;
+
+	result = fsapfs_test_snapshot_metadata_tree_initialize_data_block_vector(
+	          &data_block_vector,
+	          io_handle,
+	          FSAPFS_TEST_SYNTHETIC_IMAGE_SIZE,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_object_map_btree_initialize(
+	          &object_map_btree,
+	          io_handle,
+	          data_block_vector,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test cases with the tree with a branch node: 0: missing node cache, 1: missing data block
+	 * cache, 2: missing node cache for a sub node, 3: missing data block cache for a sub node,
+	 * 4: cached root node without node header, 5: cached sub node without node header
+	 */
+	for( test_number = 0;
+	     test_number < 6;
+	     test_number++ )
+	{
+		result = libfsapfs_snapshot_metadata_tree_initialize(
+		          &snapshot_metadata_tree,
+          io_handle,
+          data_block_vector,
+          object_map_btree,
+          1,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libcdata_array_initialize(
+		          &snapshots,
+		          0,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		saved_cache = NULL;
+		node_header = NULL;
+		node        = NULL;
+
+		if( ( test_number == 0 )
+		 || ( test_number == 2 ) )
+		{
+			saved_cache                        = snapshot_metadata_tree->node_cache;
+			snapshot_metadata_tree->node_cache = NULL;
+		}
+		else if( ( test_number == 1 )
+		      || ( test_number == 3 ) )
+		{
+			saved_cache                              = snapshot_metadata_tree->data_block_cache;
+			snapshot_metadata_tree->data_block_cache = NULL;
+		}
+		else
+		{
+			if( test_number == 4 )
+			{
+				result = libfsapfs_snapshot_metadata_tree_get_root_node(
+				          snapshot_metadata_tree,
+				          file_io_handle,
+				          1,
+				          &node,
+				          &error );
+			}
+			else
+			{
+				result = libfsapfs_snapshot_metadata_tree_get_sub_node(
+				          snapshot_metadata_tree,
+				          file_io_handle,
+				          2,
+				          &node,
+				          &error );
+			}
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			node_header       = node->node_header;
+			node->node_header = NULL;
+		}
+		if( ( test_number == 2 )
+		 || ( test_number == 3 ) )
+		{
+			node   = NULL;
+			result = libfsapfs_snapshot_metadata_tree_get_sub_node(
+			          snapshot_metadata_tree,
+			          file_io_handle,
+			          2,
+			          &node,
+			          &error );
+		}
+		else
+		{
+			result = libfsapfs_snapshot_metadata_tree_get_snapshots(
+			          snapshot_metadata_tree,
+			          file_io_handle,
+			          2,
+			          snapshots,
+			          &error );
+		}
+		if( ( test_number == 0 )
+		 || ( test_number == 2 ) )
+		{
+			snapshot_metadata_tree->node_cache = saved_cache;
+		}
+		else if( ( test_number == 1 )
+		      || ( test_number == 3 ) )
+		{
+			snapshot_metadata_tree->data_block_cache = saved_cache;
+		}
+		else
+		{
+			node->node_header = node_header;
+		}
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libcdata_array_free(
+		          &snapshots,
+		          (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_snapshot_metadata_free,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsapfs_snapshot_metadata_tree_free(
+		          &snapshot_metadata_tree,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	/* Test cases with the tree that consists of a leaf node: 0: key data too small to read,
+	 * 1: value data too small, 2: metadata already set
+	 */
+	for( test_number = 0;
+	     test_number < 3;
+	     test_number++ )
+	{
+		result = libfsapfs_snapshot_metadata_tree_initialize(
+		          &snapshot_metadata_tree,
+          io_handle,
+          data_block_vector,
+          object_map_btree,
+          8,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsapfs_snapshot_metadata_tree_get_root_node(
+		          snapshot_metadata_tree,
+		          file_io_handle,
+		          8,
+		          &node,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsapfs_btree_node_get_entry_by_index(
+		          node,
+		          0,
+		          &entry,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		saved_entry = *entry;
+
+		if( test_number == 0 )
+		{
+			entry->key_data_size = 7;
+		}
+		else if( test_number == 1 )
+		{
+			entry->value_data_size = 8;
+		}
+		else
+		{
+			metadata = (libfsapfs_snapshot_metadata_t *) 0x12345678UL;
+		}
+		result = libfsapfs_snapshot_metadata_tree_get_metadata_by_object_identifier(
+		          snapshot_metadata_tree,
+		          file_io_handle,
+		          1,
+		          &metadata,
+		          &error );
+
+		*entry   = saved_entry;
+		metadata = NULL;
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libfsapfs_snapshot_metadata_tree_free(
+		          &snapshot_metadata_tree,
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	result = libfsapfs_object_map_btree_free(
+	          &object_map_btree,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfdata_vector_free(
+	          &data_block_vector,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = fsapfs_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	memory_free(
+	 image );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( snapshots != NULL )
+	{
+		libcdata_array_free(
+		 &snapshots,
+		 (int (*)(intptr_t **, libcerror_error_t **)) &libfsapfs_snapshot_metadata_free,
+		 NULL );
+	}
+	if( snapshot_metadata_tree != NULL )
+	{
+		libfsapfs_snapshot_metadata_tree_free(
+		 &snapshot_metadata_tree,
+		 NULL );
+	}
+	if( object_map_btree != NULL )
+	{
+		libfsapfs_object_map_btree_free(
+		 &object_map_btree,
+		 NULL );
+	}
+	if( data_block_vector != NULL )
+	{
+		libfdata_vector_free(
+		 &data_block_vector,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libfsapfs_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( image != NULL )
+	{
+		memory_free(
+		 image );
+	}
+	return( 0 );
+}
+
+/* Tests the functions that read B-tree nodes with missing arguments
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_snapshot_metadata_tree_missing_arguments(
+     void )
+{
+	uint8_t value_data[ 8 ]                                    = { 0 };
+	libfsapfs_btree_entry_t entry_without_value                = { NULL, 0, NULL, 0 };
+	libfsapfs_btree_entry_t entry_with_value                   = { NULL, 0, NULL, 8 };
+	libfsapfs_btree_entry_t *btree_entry                       = NULL;
+	libfsapfs_btree_node_t *node                               = (libfsapfs_btree_node_t *) value_data;
+	uint64_t block_number                                      = 0;
+	libcerror_error_t *error                                   = NULL;
+	libfsapfs_snapshot_metadata_tree_t *snapshot_metadata_tree = NULL;
+	int result                                                 = 0;
+
+	entry_with_value.value_data = value_data;
+
+	result = libfsapfs_snapshot_metadata_tree_initialize(
+	          &snapshot_metadata_tree,
+	          NULL,
+	          NULL,
+	          NULL,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_snapshot_metadata_tree_get_sub_node_block_number_from_entry(
+	          snapshot_metadata_tree,
+	          NULL,
+	          &entry_without_value,
+	          1,
+	          &block_number,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_snapshot_metadata_tree_get_sub_node_block_number_from_entry(
+	          snapshot_metadata_tree,
+	          NULL,
+	          &entry_with_value,
+	          1,
+	          NULL,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_snapshot_metadata_tree_get_entry_from_node_by_identifier(
+	          NULL,
+	          node,
+	          1,
+	          &btree_entry,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_snapshot_metadata_tree_get_entry_from_node_by_identifier(
+	          snapshot_metadata_tree,
+	          node,
+	          1,
+	          NULL,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_snapshot_metadata_tree_get_snapshots_from_leaf_node(
+	          snapshot_metadata_tree,
+	          NULL,
+	          NULL,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_snapshot_metadata_tree_get_snapshots_from_branch_node(
+	          NULL,
+	          NULL,
+	          node,
+	          1,
+	          NULL,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_snapshot_metadata_tree_get_snapshots_from_branch_node(
+	          snapshot_metadata_tree,
+	          NULL,
+	          NULL,
+	          1,
+	          NULL,
+	          0,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_snapshot_metadata_tree_free(
+	          &snapshot_metadata_tree,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( snapshot_metadata_tree != NULL )
+	{
+		libfsapfs_snapshot_metadata_tree_free(
+		 &snapshot_metadata_tree,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -1884,8 +3087,20 @@ int main(
 	 fsapfs_test_snapshot_metadata_tree_branch_and_leaf );
 
 	FSAPFS_TEST_RUN(
+	 "libfsapfs_snapshot_metadata_tree_damaged_nodes",
+	 fsapfs_test_snapshot_metadata_tree_damaged_nodes );
+
+	FSAPFS_TEST_RUN(
 	 "libfsapfs_snapshot_metadata_tree_get_metadata_by_object_identifier",
 	 fsapfs_test_snapshot_metadata_tree_get_metadata_by_object_identifier );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_snapshot_metadata_tree_cached_nodes",
+	 fsapfs_test_snapshot_metadata_tree_cached_nodes );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_snapshot_metadata_tree_missing_arguments",
+	 fsapfs_test_snapshot_metadata_tree_missing_arguments );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 

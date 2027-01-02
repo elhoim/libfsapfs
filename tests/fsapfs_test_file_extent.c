@@ -270,6 +270,87 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the functions with invalid arguments and values
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_file_extent_invalid_arguments(
+     void )
+{
+	uint8_t data[ 64 ]                   = { 0 };
+	libcerror_error_t *error             = NULL;
+	libfsapfs_file_extent_t *file_extent = NULL;
+	int result                           = 0;
+	int test_number                      = 0;
+
+	result = libfsapfs_file_extent_initialize(
+	          &file_extent,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( test_number = 0;
+	     test_number < 4;
+	     test_number++ )
+	{
+		switch( test_number )
+		{
+			case 0:
+				result = libfsapfs_file_extent_read_key_data( NULL, data, 64, &error );
+				break;
+
+			case 1:
+				result = libfsapfs_file_extent_read_key_data( file_extent, NULL, 64, &error );
+				break;
+
+			case 2:
+				result = libfsapfs_file_extent_read_value_data( NULL, data, 64, &error );
+				break;
+
+			case 3:
+				result = libfsapfs_file_extent_read_value_data( file_extent, NULL, 64, &error );
+				break;
+		}
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	result = libfsapfs_file_extent_free(
+	          &file_extent,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_extent != NULL )
+	{
+		libfsapfs_file_extent_free(
+		 &file_extent,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -302,6 +383,10 @@ int main(
 
 	/* TODO: add tests for libfsapfs_file_extent_read_value_data
 	 */
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_file_extent_invalid_arguments",
+	 fsapfs_test_file_extent_invalid_arguments );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 

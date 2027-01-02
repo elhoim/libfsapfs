@@ -935,6 +935,259 @@ on_error:
 	return( 0 );
 }
 
+/* Tests building a Huffman tree from invalid code sizes
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_huffman_tree_build_invalid_values(
+     void )
+{
+	uint8_t over_subscribed_code_sizes[ 3 ] = { 1, 1, 1 };
+	uint8_t too_large_code_sizes[ 3 ]       = { 1, 16, 1 };
+
+	libcerror_error_t *error               = NULL;
+	libfsapfs_huffman_tree_t *huffman_tree = NULL;
+	int result                             = 0;
+	int test_number                        = 0;
+
+	/* Test initialize with a number of symbols or a maximum code size out of bounds
+	 */
+	for( test_number = 0;
+	     test_number < 3;
+	     test_number++ )
+	{
+		result = libfsapfs_huffman_tree_initialize(
+		          &huffman_tree,
+		          ( test_number == 0 ) ? -1 : ( ( test_number == 1 ) ? 1025 : 3 ),
+		          (uint8_t) ( ( test_number == 2 ) ? 33 : 15 ),
+		          &error );
+
+		FSAPFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSAPFS_TEST_ASSERT_IS_NULL(
+		 "huffman_tree",
+		 huffman_tree );
+
+		FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	result = libfsapfs_huffman_tree_initialize(
+	          &huffman_tree,
+	          3,
+	          15,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsapfs_huffman_tree_build(
+	          huffman_tree,
+	          over_subscribed_code_sizes,
+	          3,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_huffman_tree_build(
+	          huffman_tree,
+	          too_large_code_sizes,
+	          3,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	huffman_tree->maximum_code_size = 0;
+
+	result = libfsapfs_huffman_tree_build(
+	          huffman_tree,
+	          over_subscribed_code_sizes,
+	          3,
+	          &error );
+
+	huffman_tree->maximum_code_size = 15;
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsapfs_huffman_tree_free(
+	          &huffman_tree,
+	          &error );
+
+	FSAPFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( huffman_tree != NULL )
+	{
+		libfsapfs_huffman_tree_free(
+		 &huffman_tree,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests building a Huffman tree with failing memory functions
+ * Returns 1 if successful or 0 if not
+ */
+int fsapfs_test_huffman_tree_memory_failures(
+     void )
+{
+	int *attempts_before_fail[ 3 ] = {
+		&fsapfs_test_malloc_attempts_before_fail,
+		&fsapfs_test_memset_attempts_before_fail,
+		&fsapfs_test_memcpy_attempts_before_fail };
+
+	uint8_t code_sizes[ 3 ]                = { 1, 2, 2 };
+	libcerror_error_t *error               = NULL;
+	libfsapfs_huffman_tree_t *huffman_tree = NULL;
+	int function_index                     = 0;
+	int result                             = 0;
+	int test_number                        = 0;
+
+	for( function_index = 0;
+	     function_index < 3;
+	     function_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 1000;
+		     test_number++ )
+		{
+			result = libfsapfs_huffman_tree_initialize(
+			          &huffman_tree,
+          3,
+          15,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			*( attempts_before_fail[ function_index ] ) = test_number;
+
+			result = libfsapfs_huffman_tree_build(
+			          huffman_tree,
+			          code_sizes,
+			          3,
+			          &error );
+
+			if( *( attempts_before_fail[ function_index ] ) != -1 )
+			{
+				*( attempts_before_fail[ function_index ] ) = -1;
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				result = libfsapfs_huffman_tree_free(
+				          &huffman_tree,
+				          &error );
+
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				break;
+			}
+			/* A function that does not use the result of the failing call succeeds
+			 */
+			if( result != 1 )
+			{
+				FSAPFS_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				FSAPFS_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+			}
+			result = libfsapfs_huffman_tree_free(
+			          &huffman_tree,
+			          &error );
+
+			FSAPFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		FSAPFS_TEST_ASSERT_LESS_THAN_INT(
+		 "test_number",
+		 test_number,
+		 1000 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( huffman_tree != NULL )
+	{
+		libfsapfs_huffman_tree_free(
+		 &huffman_tree,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
 /* The main program
@@ -969,6 +1222,18 @@ int main(
 	FSAPFS_TEST_RUN(
 	 "libfsapfs_huffman_tree_get_symbol_from_bit_stream",
 	 fsapfs_test_huffman_tree_get_symbol_from_bit_stream );
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_huffman_tree_build_invalid_values",
+	 fsapfs_test_huffman_tree_build_invalid_values );
+
+#if defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	FSAPFS_TEST_RUN(
+	 "libfsapfs_huffman_tree_memory_failures",
+	 fsapfs_test_huffman_tree_memory_failures );
+
+#endif /* defined( HAVE_FSAPFS_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSAPFS_DLL_IMPORT ) */
 
